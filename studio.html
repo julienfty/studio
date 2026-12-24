@@ -371,7 +371,11 @@ dialog .tabs button[aria-pressed=true]{background:#7b4dff;border-color:#7b4dff;c
 .genres i{font-style:normal;font-size:11px;font-weight:700;line-height:1;padding:5px 9px;border-radius:99px;white-space:nowrap;background:rgba(109,59,255,.22);border:1px solid #7b4dff;color:var(--fg)}
 .key.live{background-color:var(--c)!important;color:#fff;box-shadow:none}
 .scale{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
+.scale .sc-find{min-height:34px;padding:0 12px;white-space:nowrap}
 .scale select{min-height:34px;max-width:230px}
+#rbar{flex-wrap:wrap;row-gap:6px;position:relative;padding-right:60px}
+#rclose{position:absolute;right:10px;top:10px}
+#rbar .scale{flex-wrap:wrap}
 #kbd .scale{margin-left:14px}
 #play.wait{position:relative;color:transparent}
 #play.wait svg{opacity:0}
@@ -403,12 +407,12 @@ dialog .tabs button[aria-pressed=true]{background:#7b4dff;border-color:#7b4dff;c
   </div>
   <div id="stage"><div id="body"><div id="rows"></div><div id="head-line"></div></div>
 <div id="roll" hidden>
- <div id="rbar"><b id="rname"></b><label class="dim">Grille <select id="snap"><option value="1">noire</option><option value="0.5">croche</option><option value="0.25" selected>double croche</option><option value="0.125">triple croche</option></select></label><span class="scale">Gamme<select class="sc-root" aria-label="Tonique de la gamme"></select><select class="sc-id" aria-label="Gamme ou mode"></select><span class="genres" title="Styles où l'on entend souvent cette couleur"></span></span><button id="rclose" class="ic" title="Fermer l'éditeur (Échap)" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+ <div id="rbar"><b id="rname"></b><label class="dim">Grille <select id="snap"><option value="1">noire</option><option value="0.5">croche</option><option value="0.25" selected>double croche</option><option value="0.125">triple croche</option></select></label><span class="scale">Gamme<select class="sc-root" aria-label="Tonique de la gamme"></select><select class="sc-id" aria-label="Gamme ou mode"></select><button class="sc-find" title="Trouver la gamme à partir des notes du segment">Détecter</button><span class="genres" title="Styles où l'on entend souvent cette couleur"></span></span><button id="rclose" class="ic" title="Fermer l'éditeur (Échap)" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="rscroll"><div id="rinner"><canvas id="rkeys"></canvas><canvas id="rgrid"></canvas><div id="rhead"></div></div></div>
 </div>
 </div>
   <div id="kbd" hidden>
-   <div class="opts"><button id="octd" title="Une octave plus grave (touche Z ou W)">− octave</button><span id="oct" class="dim">Do4</span><button id="octu" title="Une octave plus aiguë (touche X)">+ octave</button><label class="velo" title="Vélocité : plus la barre est haute, plus la note est forte et brillante ; plus elle est basse, plus elle est douce et feutrée">Vélocité<input type="range" id="velbar" min="0" max="127" value="64"><output id="velout">64</output></label><label class="velo">Véracité<input type="range" id="verbar" min="0" max="127" value="64"><output id="verout">64</output></label><span class="scale">Gamme<select class="sc-root" aria-label="Tonique de la gamme"></select><select class="sc-id" aria-label="Gamme ou mode"></select><span class="genres" title="Styles où l'on entend souvent cette couleur"></span></span></div>
+   <div class="opts"><button id="octd" title="Une octave plus grave (touche Z ou W)">− octave</button><span id="oct" class="dim">Do4</span><button id="octu" title="Une octave plus aiguë (touche X)">+ octave</button><label class="velo" title="Vélocité : plus la barre est haute, plus la note est forte et brillante ; plus elle est basse, plus elle est douce et feutrée">Vélocité<input type="range" id="velbar" min="0" max="127" value="64"><output id="velout">64</output></label><label class="velo">Véracité<input type="range" id="verbar" min="0" max="127" value="64"><output id="verout">64</output></label><span class="scale">Gamme<select class="sc-root" aria-label="Tonique de la gamme"></select><select class="sc-id" aria-label="Gamme ou mode"></select><button class="sc-find" title="Trouver la gamme à partir des notes du segment">Détecter</button><span class="genres" title="Styles où l'on entend souvent cette couleur"></span></span></div>
    <div id="kbwrap"><div id="kb"></div></div>
   </div>
  </div>
@@ -2756,7 +2760,7 @@ function deleteBlock(t,b){snapshot();lift(t,b.ref.id);closeSegbar();changed()}
 
 /* ---------- barre d'outils d'un segment ---------- */
 function closeSegbar(){const had=segSel;segSel=null;$('segbar').hidden=true;if(had){const t=track(had.track),c=laneCanvas.get(had.track);if(t&&c)drawLane(c,t)}}
-function segbar(t,b,x,y){const bar=$('segbar');bar.textContent='';segSel={track:t.id,id:b?.ref.id};
+function segbar(t,b,x,y){const bar=$('segbar');bar.textContent='';segSel={track:t.id,id:b?.ref.id};if(b)lastSeg={...segSel};
  const tool=(ic,label,fn,o={})=>{const btn=ib(ic);btn.title=label;btn.setAttribute('aria-label',label);if(o.on!==undefined)btn.setAttribute('aria-pressed',o.on);if(o.danger)btn.className='danger';btn.disabled=!!o.off;btn.onclick=()=>{hideTip();closeSegbar();fn()};bar.append(btn)};
  const noPaste=!segClip||segClip.type!==t.type;
  if(b){const r=b.ref,flag=k=>{snapshot();const c=refOf(t,r.id);c[k]=!c[k];changed()};
@@ -2770,7 +2774,7 @@ function segbar(t,b,x,y){const bar=$('segbar');bar.textContent='';segSel={track:
  else{if(t.type==='midi')tool('plus','Nouveau segment à la barre de lecture',()=>newBlock(t));tool('paste','Coller à la barre de lecture',()=>pasteBlock(t),{off:noPaste})}
  bar.hidden=false;const w=bar.offsetWidth,h=bar.offsetHeight;bar.style.left=Math.max(8,Math.min(x-w/2,innerWidth-w-8))+'px';bar.style.top=(y+72+h<innerHeight-8?y+72:y-h-6)+'px';
  drawLane(laneCanvas.get(t.id),t)}
-function openSeg(t,b){closeSegbar();openRoll(t.id);$('rscroll').scrollLeft=Math.max(0,b.s*RPQ-20);const ns=t.notes.filter(n=>inside(n,b.ref));if(ns.length)$('rscroll').scrollTop=(TOP-ns.reduce((a,n)=>a+n.k,0)/ns.length)*RH-$('rscroll').clientHeight/2;drawRuler()}
+function openSeg(t,b){lastSeg={track:t.id,id:b.ref.id};closeSegbar();openRoll(t.id);$('rscroll').scrollLeft=Math.max(0,b.s*RPQ-20);const ns=t.notes.filter(n=>inside(n,b.ref));if(ns.length)$('rscroll').scrollTop=(TOP-ns.reduce((a,n)=>a+n.k,0)/ns.length)*RH-$('rscroll').clientHeight/2;drawRuler()}
 
 const laneCanvas=new Map();
 function drawLanes(){for(const[id,c]of laneCanvas){const t=track(id);if(t)drawLane(c,t)}drawRuler()}
@@ -3005,6 +3009,35 @@ function showScale(){const set=scaleSteps();for(let m=21;m<=108;m++){const d=deg
 for(const e of document.querySelectorAll('.sc-root')){e.append(...['Do','Do♯ / Ré♭','Ré','Ré♯ / Mi♭','Mi','Fa','Fa♯ / Sol♭','Sol','Sol♯ / La♭','La','La♯ / Si♭','Si'].map((n,i)=>el('option',{value:i,textContent:n})))}
 for(const e of document.querySelectorAll('.sc-id'))e.append(el('option',{value:'',textContent:'Aucune'}),...SCALES.map(([label,list])=>el('optgroup',{label},...list.map(([n])=>el('option',{value:n,textContent:n+' · '+GENRES[n]})))));
 for(const e of document.querySelectorAll('.sc-root,.sc-id'))e.onchange=()=>{const box=e.parentNode;P.scale={r:+box.querySelector('.sc-root').value,id:box.querySelector('.sc-id').value};e.blur();save();showScale();if(roll)drawRoll()};
+
+/* ---------- détection de la gamme d'un segment ---------- */
+let lastSeg=null;
+const ROOT_NAMES=['Do','Do♯','Ré','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si'];
+/* à notes égales, les gammes les plus courantes passent devant */
+const COMMON={'Majeur (ionien)':.6,'Mineur naturel (éolien)':.55,'Pentatonique majeure':.35,'Pentatonique mineure':.35,Dorien:.25,Mixolydien:.25,'Mineur harmonique':.25,Blues:.2,'Mineur mélodique':.15,Phrygien:.1,Lydien:.1,Locrien:0};
+function rankScales(notes){const w=Array(12).fill(0);for(const n of notes)w[n.k%12]+=Math.min(n.d,4)+.25;
+ const total=w.reduce((a,b)=>a+b,0),top=Math.max(...w),used=w.filter(x=>x).length,order=[...notes].sort((a,b)=>a.s-b.s||a.k-b.k),
+  first=order[0].k%12,last=order[order.length-1].k%12,bass=notes.reduce((a,n)=>Math.min(a,n.k),127)%12,out=[];
+ for(const[,list]of SCALES)for(const[id,steps]of list){if(steps.length===12)continue;const set=[...steps].map(c=>parseInt(c,12));
+  for(let r=0;r<12;r++){let fit=0,hit=0;for(const d of set){const x=w[(r+d)%12];fit+=x;if(x)hit++}
+   const score=10*fit/total-(used<5?.3:1.5)*(1-hit/set.length)+w[r]/top+.5*(first===r)+.8*(last===r)+.5*(bass===r)+.3*w[(r+7)%12]/top+(COMMON[id]??-.1);
+   out.push({r,id,score,miss:w.filter((x,pc)=>x&&!set.includes((pc-r+12)%12)).length})}}
+ return out.sort((a,b)=>b.score-a.score)}
+/* quelles notes analyser : la sélection, sinon le segment cliqué, sinon celui sous la barre de lecture */
+function scaleSource(){const t=roll?roll.track():track(armed);if(!t||t.type!=='midi'||!t.notes.length)return null;
+ const picked=roll?t.notes.filter(n=>roll.sel.has(n)):[];if(picked.length>2)return{notes:picked,where:'Notes sélectionnées'};
+ fitSegs(t);const full=g=>g&&t.notes.some(n=>inside(n,g));
+ const g=[picked.length&&t.segs.find(g=>inside(picked[0],g)),lastSeg?.track===t.id&&t.segs.find(g=>g.id===lastSeg.id),t.segs.find(g=>pos>=g.s-1e-6&&pos<g.s+g.d-1e-6),...[...t.segs].sort((a,b)=>a.s-b.s)].find(full);
+ if(!g)return null;const a=Math.floor(g.s/barQ()+1e-6)+1,b=Math.max(a,Math.ceil((g.s+g.d)/barQ()-1e-6));
+ return{notes:t.notes.filter(n=>inside(n,g)),where:'Segment, '+(a===b?'mesure '+a:'mesures '+a+' à '+b)}}
+function setScale(r,id){P.scale={r,id};save();showScale();if(roll)drawRoll()}
+function findScale(btn){const src=scaleSource(),at=btn.getBoundingClientRect();
+ if(!src)return showMenu(at.left,at.bottom+6,[el('small',{textContent:'Aucune note à analyser. Écris ou enregistre des notes, puis clique sur le segment.'})]);
+ const best=rankScales(src.notes).slice(0,4),used=new Set(src.notes.map(n=>n.k%12)).size;setScale(best[0].r,best[0].id);
+ const item=(x,i)=>['note',(i?'':'✓ ')+ROOT_NAMES[x.r]+' · '+x.id+(x.miss?' ('+x.miss+' hors gamme)':''),()=>setScale(x.r,x.id)];
+ showMenu(at.left,at.bottom+6,[el('small',{textContent:src.where}),item(best[0],0),'-',el('small',{textContent:'Autres possibilités'}),...best.slice(1).map((x,i)=>item(x,i+1)),
+  used<5&&el('small',{textContent:'Peu de notes différentes ('+used+') : résultat à vérifier à l’oreille.'})])}
+for(const e of document.querySelectorAll('.sc-find'))e.onclick=()=>{e.blur();findScale(e)};
 
 /* ---------- notes en cours de lecture, allumées sur les deux pianos ---------- */
 let live=new Set(),liveSig='';
