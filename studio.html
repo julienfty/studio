@@ -2509,7 +2509,17 @@ function impulse(ctx){const n=Math.floor(ctx.sampleRate*1.8),b=ctx.createBuffer(
  for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){s=(s*16807)%2147483647;const w=s/1073741824-1;lp+=.35*(w-lp);d[i]=lp*Math.exp(-i/(ctx.sampleRate*.35))*Math.min(1,i/(ctx.sampleRate*.012))}}return b}
 function chain(ctx){const m=ctx.createGain(),conv=ctx.createConvolver(),w=ctx.createGain();conv.buffer=impulse(ctx);m.gain.value=.9;w.gain.value=.3;const rack=fxRack(ctx);m.connect(rack.input);rack.out.connect(ctx.destination);conv.connect(w);w.connect(m);return{m,conv,rack}}
 let outMeter=null;
-function audio(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)({sampleRate:44100});const c=chain(ac);master=c.m;verb=c.conv;masterRack=c.rack;masterRack.set(P.rack);outMeter=ac.createAnalyser();outMeter.fftSize=2048;c.rack.out.connect(outMeter)}if(ac.state!=='running')ac.resume();return ac}
+/* Safari : on laisse la fréquence de la sortie audio, et sur iPhone ou iPad on demande à jouer même en mode silencieux */
+const SAFARI=/iP(hone|ad|od)/.test(navigator.userAgent)||/^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+const audioMode=type=>{try{if(navigator.audioSession)navigator.audioSession.type=type}catch(e){}};
+audioMode('playback');
+/* Safari n'ouvre le son que pendant un geste : on en profite à chaque clic */
+for(const ev of['click','touchend','keydown'])addEventListener(ev,()=>{if(!ac||ac.state==='running')return;ac.resume().catch(()=>{});
+ try{const s=ac.createBufferSource();s.buffer=ac.createBuffer(1,1,ac.sampleRate);s.connect(ac.destination);s.start(0)}catch(e){}},true);
+/* une réponse impulsionnelle doit avoir la fréquence du moteur qui la joue */
+function atRate(b,ctx){if(b.sampleRate===ctx.sampleRate)return b;const r=b.sampleRate/ctx.sampleRate,out=ctx.createBuffer(b.numberOfChannels,Math.max(1,Math.floor(b.length/r)),ctx.sampleRate);
+ for(let c=0;c<b.numberOfChannels;c++){const a=b.getChannelData(c),d=out.getChannelData(c);for(let i=0;i<d.length;i++){const x=i*r,j=Math.floor(x);d[i]=a[j]+((a[j+1]??a[j])-a[j])*(x-j)}}return out}
+function audio(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)(SAFARI?{}:{sampleRate:44100});const c=chain(ac);master=c.m;verb=c.conv;masterRack=c.rack;masterRack.set(P.rack);outMeter=ac.createAnalyser();outMeter.fftSize=2048;c.rack.out.connect(outMeter)}if(ac.state!=='running')ac.resume();return ac}
 /* ---------- cache de samples décodés ---------- */
 const cache=new Map(),pending=new Map();let cacheBytes=0;const LIMIT=(navigator.maxTouchPoints>1?250:600)*1e6;
 function getBuf(bank,path){const k=bank.id+'|'+path,h=cache.get(k);if(h){cache.delete(k);cache.set(k,h);return h}
@@ -3286,6 +3296,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* après une veille ou un changement de sortie audio, le moteur peut rester figé : on le relance */
 async function wake(){audio();const alive=async()=>{await Promise.race([ac.resume().catch(()=>{}),sleep(500)]);const t=ac.currentTime;for(let i=0;i<12;i++){if(ac.state==='running'&&ac.currentTime>t)return true;await sleep(40)}return false};
  if(await alive())return true;
+ if(SAFARI)return alive();
  stopDemo();for(const s of[...sounding.keys()])sounding.delete(s);for(const s of strips.values())s.player?.stop();strips.clear();const old=ac;ac=null;old.close().catch(()=>{});audio();return alive()}
 for(const ev of['pointerdown','keydown'])addEventListener(ev,()=>{if(ac&&ac.state!=='running')ac.resume().catch(()=>{})},true);
 const waiting=on=>$('play').classList.toggle('wait',on);
@@ -3308,7 +3319,19 @@ function watch(){if(!tr||!outMeter||tr.rec)return;const now=performance.now();if
  const playing=[...strips].filter(([id,s])=>s.player?.voices.size&&track(id)).map(([id])=>track(id)),heard=playing.some(t=>audible(t)&&effAt(t,nowQ()).vol>.03);
  guard.silent=peak<1e-6&&playing.length?guard.silent+1:0;
  if(guard.silent>=8&&!heard){if(!guard.told){guard.told=true;status('Son impossible à entendre : la piste est muette ou son volume est à 0 (regarde la courbe Volume, le bouton M et le solo).')}return}
+ if(SAFARI&&!bad){if(guard.stuck>=4){guard.stuck=0;ac.resume().catch(()=>{})}return}
  if((bad||guard.stuck>=4||guard.silent>=8)&&guard.fixes<2){guard.fixes++;guard.stuck=guard.silent=0;console.warn('Moteur son relancé',{bad,state:ac.state});restartAudio()}}
+/* un bip direct vers la sortie, puis ce que le moteur voit : pour savoir d'où vient un silence */
+async function testSound(){const ctx=audio(),o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=660;g.gain.value=.25;o.connect(g);g.connect(ctx.destination);const t=ctx.currentTime;o.start(t+.05);o.stop(t+.85);
+ const lines=el('div',{className:'col'}),say=text=>lines.append(el('p',{className:'dim',textContent:text}));
+ modal('Test du son',[el('p',{textContent:'Un bip d’une seconde vient d’être joué. L’entends-tu ?'}),lines,el('button',{textContent:'Rejouer le bip',onclick:testSound})]);
+ await sleep(700);say('Moteur : '+ctx.state+(ctx.currentTime>t+.2?', il avance':', il est figé')+' · '+ctx.sampleRate+' Hz'+(SAFARI?' · Safari':''));
+ const tr_=track(armed)||P.tracks[0];if(!tr_)return say('Aucune piste dans le projet.');
+ say('Piste « '+tr_.name+' » : volume '+Math.round(effAt(tr_,nowQ()).vol*100)+' %'+(audible(tr_)?'':', muette ou mise à l’écart (M, S ou Isoler)'));
+ if(tr_.type!=='midi')return;const b=banks.find(b=>b.name===tr_.bank),r=b?.regions.find(r=>b.files[r.path]);
+ if(!r)return say('Instrument « '+(tr_.bank||'aucun')+' » : pas encore chargé.');
+ try{const buf=await Promise.race([getBuf(b,r.path),sleep(8000).then(()=>{throw Error('pas de réponse')})]);say('Instrument « '+b.name+' » : sons lisibles ('+r.path.split('.').pop()+', '+buf.duration.toFixed(1)+' s).')}
+ catch(e){say('Instrument « '+b.name+' » : ce navigateur n’arrive pas à lire ses sons ('+(e.message||e.name)+').')}}
 function tick(){if(!tr)return;const horizon=ac.currentTime+.15;if(!events)events=build(Math.max(tr.sq??tr.from,tr.from+Math.max(0,ac.currentTime-tr.t0)/spq()));
  tr.sq=tr.from+(horizon-tr.t0)/spq();
  smooth=true;for(const t of P.tracks){const s=strips.get(t.id);if(s&&dyn(t))try{setStrip(s,t,audible(t))}catch(e){console.error(e)}}smooth=false;
@@ -3341,15 +3364,15 @@ $('metro').onclick=e=>{const b=e.currentTarget;b.setAttribute('aria-pressed',b.g
 $('rec').onclick=async()=>{$('rec').blur();if(tr?.rec)return pause();if(tr)pause();
  const t=track(armed);if(!t){status('Ajoute ou sélectionne une piste, puis enregistre.');return addDialog()}
  audio();let rec={id:t.id,open:new Map()};
- if(t.type==='audio'){try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ if(t.type==='audio'){audioMode('play-and-record');try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     rec.stream=stream;rec.mr=new MediaRecorder(stream);rec.chunks=[];rec.mr.ondataavailable=e=>rec.chunks.push(e.data)}
-  catch(e){return status('Micro indisponible ici. Autorise le micro, ou ouvre le fichier studio.html dans ton navigateur.')}}
+  catch(e){audioMode('playback');return status('Micro indisponible ici. Autorise le micro, ou ouvre le fichier studio.html dans ton navigateur.')}}
  else{if(!player(t))return status('Importe d\'abord l\'instrument de cette piste.');$('kbd').hidden=false;$('kbtn').setAttribute('aria-pressed',true);renderRows()}
  snapshot();$('rec').setAttribute('aria-pressed',true);await play(rec);
  if(rec.mr){setTimeout(()=>{if(tr?.rec===rec)rec.mr.start()},Math.max(0,(tr.t0-ac.currentTime)*1000));status('Enregistrement de la voix. Mets un casque pour éviter la reprise du son.')}
  else status('Enregistrement : joue sur le clavier.')};
 function finishRecord(t){const r=t.rec,tk=track(r.id);if(!tk)return;const end=t.from+Math.max(0,ac.currentTime-t.t0)/spq();
- if(r.mr){const done=()=>r.stream.getTracks().forEach(x=>x.stop());if(r.mr.state==='inactive'){done();return}
+ if(r.mr){const done=()=>{r.stream.getTracks().forEach(x=>x.stop());audioMode('playback')};if(r.mr.state==='inactive'){done();return}
   r.mr.onstop=async()=>{done();const blob=new Blob(r.chunks,{type:r.mr.mimeType});try{const clip=await addAsset(blob,t.from);tk.clips.push(clip);changed()}catch(e){status('Enregistrement illisible.')}};r.mr.stop()}
  else for(const[k,n]of r.open)tk.notes.push({s:n.s,d:Math.max(.1,end-n.s),k,v:n.v})}
 function capture(type,a,b){if(!tr?.rec||tr.rec.mr)return;const t=track(tr.rec.id),q=Math.max(0,tr.from+(ac.currentTime-tr.t0)/spq());
@@ -3992,7 +4015,7 @@ function fxCore(ctx,x){const input=ctx.createGain(),out=ctx.createGain(),nodes=[
    const k=[t.decay,p.size,p.diffusion,p.damping,p.bass,p.early].join();if(k===key)return;key=k;const make=()=>{timer=0;conv.buffer=reverbIR(ctx,late[0],late[1])};late=[p,t.decay];
    /* pendant qu'on tourne un bouton, on attend un instant avant de recalculer */
    if(conv.buffer&&!(ctx instanceof OfflineAudioContext)){if(!timer)timer=setTimeout(make,90)}else make()}}
- else if(x.type==='ir'){const c=add(ctx.createConvolver()),m=blend(),buf=irBufs.get(x.asset);if(buf)c.buffer=buf;else loadIR(x.asset);input.connect(c);c.connect(m.wet);set=p=>m.set(buf?p.mix:0)}
+ else if(x.type==='ir'){const c=add(ctx.createConvolver()),m=blend(),buf=irBufs.get(x.asset);if(buf)c.buffer=atRate(buf,ctx);else loadIR(x.asset);input.connect(c);c.connect(m.wet);set=p=>m.set(buf?p.mix:0)}
  else if(x.type==='delay'){const d=add(ctx.createDelay(1.2)),fb=g(0),m=blend();input.connect(d);d.connect(fb);fb.connect(d);d.connect(m.wet);set=p=>{d.delayTime.value=p.time/1000;fb.gain.value=p.fb/100;m.set(p.mix)}}
  else if(x.type==='chorus'){const d=add(ctx.createDelay(.1)),m=blend(),[o,a]=lfo(d.delayTime,1,0);d.delayTime.value=.018;input.connect(d);d.connect(m.wet);set=p=>{o.frequency.value=p.rate;a.gain.value=p.depth/100*.008;m.set(p.mix)}}
  else if(x.type==='tremolo'){const v=g(1),[o,a]=lfo(v.gain,5,0);input.connect(v);v.connect(out);set=p=>{o.frequency.value=p.rate;a.gain.value=p.depth/200;v.gain.value=1-p.depth/200}}
@@ -4309,7 +4332,7 @@ get('meta','savedsig').then(x=>{if(savedSig===null)savedSig=x?.sig??null}).catch
 
 /* ---------- barre de menus ---------- */
 const CMD=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl+';
-const MENUS={file:()=>[['Enregistrer',CMD+'S',()=>saveProject(false)],['Enregistrer sous…',(CMD==='⌘'?'⇧⌘':'Ctrl+Maj+')+'S',()=>saveProject(true)],'-',['Nouveau projet','',newProject],['Ouvrir un projet…',CMD+'O',openProject],'-',['Relancer le son','',restartAudio]],
+const MENUS={file:()=>[['Enregistrer',CMD+'S',()=>saveProject(false)],['Enregistrer sous…',(CMD==='⌘'?'⇧⌘':'Ctrl+Maj+')+'S',()=>saveProject(true)],'-',['Nouveau projet','',newProject],['Ouvrir un projet…',CMD+'O',openProject],'-',['Relancer le son','',restartAudio],['Tester le son…','',testSound]],
  fx:()=>[['Menu des effets','',()=>{fxCat='all';fxQuery='';openFx()}],['Importer un plug-in…','',()=>{fxCat='mine';openFx();importPlugin()}]]};
 let barOpen=null;
 function hideBar(){barOpen=null;$('mbmenu').hidden=true;document.querySelectorAll('#menubar .open').forEach(b=>b.classList.remove('open'))}
