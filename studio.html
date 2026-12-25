@@ -2508,7 +2508,8 @@ let ac,master,verb,banks=[],cur=null,octave=4;
 function impulse(ctx){const n=Math.floor(ctx.sampleRate*1.8),b=ctx.createBuffer(2,n,ctx.sampleRate);let s=7;
  for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){s=(s*16807)%2147483647;const w=s/1073741824-1;lp+=.35*(w-lp);d[i]=lp*Math.exp(-i/(ctx.sampleRate*.35))*Math.min(1,i/(ctx.sampleRate*.012))}}return b}
 function chain(ctx){const m=ctx.createGain(),conv=ctx.createConvolver(),w=ctx.createGain();conv.buffer=impulse(ctx);m.gain.value=.9;w.gain.value=.3;const rack=fxRack(ctx);m.connect(rack.input);rack.out.connect(ctx.destination);conv.connect(w);w.connect(m);return{m,conv,rack}}
-function audio(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)({sampleRate:44100});const c=chain(ac);master=c.m;verb=c.conv;masterRack=c.rack;masterRack.set(P.rack)}if(ac.state!=='running')ac.resume();return ac}
+let outMeter=null;
+function audio(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)({sampleRate:44100});const c=chain(ac);master=c.m;verb=c.conv;masterRack=c.rack;masterRack.set(P.rack);outMeter=ac.createAnalyser();outMeter.fftSize=2048;c.rack.out.connect(outMeter)}if(ac.state!=='running')ac.resume();return ac}
 /* ---------- cache de samples décodés ---------- */
 const cache=new Map(),pending=new Map();let cacheBytes=0;const LIMIT=(navigator.maxTouchPoints>1?250:600)*1e6;
 function getBuf(bank,path){const k=bank.id+'|'+path,h=cache.get(k);if(h){cache.delete(k);cache.set(k,h);return h}
@@ -2804,7 +2805,7 @@ function effAt(t,q){let{vol,pan,width,rev,eq,rack}=withAuto(t,basics(t,trackRev(
  return{rack,width,vol,pan:Math.max(-1,Math.min(1,pan)),rev:Math.min(100,rev),eq:eq.map(v=>Math.max(-18,Math.min(18,v)))}}
 const dyn=t=>!!t.auto?.on||chainF(t).some(f=>autoOf(f)?.on||zonesOf(f).length||mst?.id===f.id&&mst.d.removed.length);
 let smooth=false;
-const ramp=(p,v,ctx)=>{if(smooth)p.setTargetAtTime(v,ctx.currentTime,.012);else p.value=v};
+const ramp=(p,v,ctx)=>{if(!Number.isFinite(v))return;if(smooth){p.setTargetAtTime(v,ctx.currentTime,.012);p.ramped=true}else{if(p.ramped){p.cancelScheduledValues(0);p.ramped=false}p.value=v}};
 
 /* quels traits existent pour une piste ou un dossier */
 function linesFor(o){const isT=!!o.clips,m=isT?o:o.mix||NOMIX,d=(k,label,min,max,base,show,log,step)=>({k,label,min,max,base,show,log:!!log,step:step||(max-min)/200});
@@ -3294,13 +3295,26 @@ async function play(recording){if(tr)return;if(starting){if(!starting.rec){start
  clearTimeout(slow);if(starting!==mine)return;starting=null;waiting(false);
  if(!ok)return status('Son indisponible : clique encore sur lecture, ou recharge la page.');
  const count=recording&&metroOn()?barQ():0,t0=ac.currentTime+.08+count*spq();
+ guard={clock:0,stuck:0,silent:0,fixes:0,told:false};
  tr={t0,from:pos,sources:[],beat:-Math.round(count/(4/P.den)),rec:recording||null};events=null;mix();scheduleClips();tr.timer=setInterval(tick,25);
  $('play').innerHTML=icon('pause');$('app').classList.add('playing');tick();requestAnimationFrame(frame)}
+/* pendant la lecture, on vérifie que le moteur produit vraiment du son, sinon on le reconstruit */
+let guard={clock:0,stuck:0,silent:0,fixes:0,told:false};
+function dropAudio(){stopDemo();sounding.clear();for(const s of strips.values())s.player?.stop();strips.clear();const old=ac;ac=null;old?.close().catch(()=>{})}
+async function restartAudio(){const was=!!tr,at=pos;if(tr)pause();dropAudio();audio();if(was){pos=at;const n=guard.fixes;await play();guard.fixes=n}}
+function watch(){if(!tr||!outMeter||tr.rec)return;const now=performance.now();if(now-(guard.last||0)<250)return;guard.last=now;
+ const data=new Float32Array(outMeter.fftSize);outMeter.getFloatTimeDomainData(data);let peak=0,bad=false;for(const v of data){if(!Number.isFinite(v))bad=true;else peak=Math.max(peak,Math.abs(v))}
+ guard.stuck=ac.currentTime===guard.clock||ac.state!=='running'?guard.stuck+1:0;guard.clock=ac.currentTime;
+ const playing=[...strips].filter(([id,s])=>s.player?.voices.size&&track(id)).map(([id])=>track(id)),heard=playing.some(t=>audible(t)&&effAt(t,nowQ()).vol>.03);
+ guard.silent=peak<1e-6&&playing.length?guard.silent+1:0;
+ if(guard.silent>=8&&!heard){if(!guard.told){guard.told=true;status('Son impossible à entendre : la piste est muette ou son volume est à 0 (regarde la courbe Volume, le bouton M et le solo).')}return}
+ if((bad||guard.stuck>=4||guard.silent>=8)&&guard.fixes<2){guard.fixes++;guard.stuck=guard.silent=0;console.warn('Moteur son relancé',{bad,state:ac.state});restartAudio()}}
 function tick(){if(!tr)return;const horizon=ac.currentTime+.15;if(!events)events=build(Math.max(tr.sq??tr.from,tr.from+Math.max(0,ac.currentTime-tr.t0)/spq()));
  tr.sq=tr.from+(horizon-tr.t0)/spq();
- smooth=true;for(const t of P.tracks){const s=strips.get(t.id);if(s&&dyn(t))setStrip(s,t,audible(t))}smooth=false;
- while(events.i<events.list.length){const[q,,t,type,a,b,dry]=events.list[events.i],when=timeOf(q);if(when>horizon)break;events.i++;const pl=player(t);if(!pl)continue;const at=Math.max(ac.currentTime,when);
-  if(type==='on')pl.noteOn(a,b,at,dry);else if(type==='off')pl.noteOff(a,at);else pl.cc(a,b,at)}
+ smooth=true;for(const t of P.tracks){const s=strips.get(t.id);if(s&&dyn(t))try{setStrip(s,t,audible(t))}catch(e){console.error(e)}}smooth=false;
+ while(events.i<events.list.length){const[q,,t,type,a,b,dry]=events.list[events.i],when=timeOf(q);if(when>horizon)break;events.i++;try{const pl=player(t);if(!pl)continue;const at=Math.max(ac.currentTime,when);
+  if(type==='on')pl.noteOn(a,b,at,dry);else if(type==='off')pl.noteOff(a,at);else pl.cc(a,b,at)}catch(e){console.error(e)}}
+ watch();if(!tr)return;
  const bl=4/P.den;while(timeOf(tr.from+tr.beat*bl)<horizon){const when=timeOf(tr.from+tr.beat*bl);if(metroOn()&&when>ac.currentTime-.03){const beat=Math.round((tr.from+tr.beat*bl)/bl);click(when,((beat%P.num)+P.num)%P.num===0)}tr.beat++}
  if(!tr.rec&&pos>songEnd()+barQ()&&songEnd()>0){pause();seek(0)}}
 function frame(){if(!tr)return;pos=tr.from+Math.max(0,ac.currentTime-tr.t0)/spq();
@@ -4295,7 +4309,7 @@ get('meta','savedsig').then(x=>{if(savedSig===null)savedSig=x?.sig??null}).catch
 
 /* ---------- barre de menus ---------- */
 const CMD=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl+';
-const MENUS={file:()=>[['Enregistrer',CMD+'S',()=>saveProject(false)],['Enregistrer sous…',(CMD==='⌘'?'⇧⌘':'Ctrl+Maj+')+'S',()=>saveProject(true)],'-',['Nouveau projet','',newProject],['Ouvrir un projet…',CMD+'O',openProject]],
+const MENUS={file:()=>[['Enregistrer',CMD+'S',()=>saveProject(false)],['Enregistrer sous…',(CMD==='⌘'?'⇧⌘':'Ctrl+Maj+')+'S',()=>saveProject(true)],'-',['Nouveau projet','',newProject],['Ouvrir un projet…',CMD+'O',openProject],'-',['Relancer le son','',restartAudio]],
  fx:()=>[['Menu des effets','',()=>{fxCat='all';fxQuery='';openFx()}],['Importer un plug-in…','',()=>{fxCat='mine';openFx();importPlugin()}]]};
 let barOpen=null;
 function hideBar(){barOpen=null;$('mbmenu').hidden=true;document.querySelectorAll('#menubar .open').forEach(b=>b.classList.remove('open'))}
