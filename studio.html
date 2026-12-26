@@ -705,6 +705,7 @@ body:not(.phone) :has(>#bar){container-type:inline-size}
 .tn-track select{max-width:220px;min-height:30px;background:#000;color:#fff;border:1px solid var(--c);border-radius:8px;padding:0 8px;font:inherit}
 .tn-track .autob{height:28px}.tn-line{min-height:26px;font-size:11px;padding:0 10px}.tn-line[aria-pressed=true]{background:#ffd34d;border-color:#ffd34d;color:#000}
 .tn-hint{font-size:11px;opacity:.75}
+.tn-midi{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px}.tn-midi select{min-height:30px;max-width:190px;background:#000;color:#fff;border:1px solid var(--edge);border-radius:8px;padding:0 6px;font:inherit}.tn-midi button{min-height:30px;font-size:12px}.tn-midi>button[aria-pressed=true]{background:#4b3fa0;border-color:#6d5ed6;color:#fff}.tn-eyes{margin-left:auto;display:flex;align-items:center;gap:6px}.tn-eyes button.ic{width:34px;min-width:34px;padding:0}
 .tn-lane{height:78px;border-bottom:1px solid var(--line);overflow:hidden}.tn-pitch{height:240px;border-bottom:1px solid var(--line);overflow:hidden}
 .tn-lane canvas,.tn-pitch canvas{display:block;touch-action:none}
 .tn-foot{display:flex;align-items:center;justify-content:center;gap:34px;padding:14px 12px 20px;flex-wrap:wrap}
@@ -7479,10 +7480,10 @@ function gainRow(blocks){const r=el('input',{type:'range',min:-24,max:12,step:.5
  r.oninput=()=>put(+r.value);r.onchange=replay;r.ondblclick=()=>{r.value=0;put(0);replay()};return el('label',{className:'velo gain'},'Gain',r,o)}
 /* le menu d'un segment, ou de la sélection : la fusion n'apparaît qu'à partir de deux */
 function segMenu(x,y,blocks,q){if(!blocks.length)return;const one=blocks.length===1?blocks[0]:null,inner=v=>one&&v>one.b.s+.01&&v<one.b.s+one.b.d-.01;
- /* sur un segment plus court que la grille, on coupe pile sous le doigt */
- let at=one&&Math.max(0,stepped(q??pos,gridStep()));if(!inner(at))at=q??pos;const ok=inner(at);
+ /* la coupe se fait toujours à la barre de lecture, pas sous le curseur */
+ const at=nowQ(),ok=inner(at);
  showMenu(x,y,[!one&&el('small',{textContent:blocks.length+' segments sélectionnés'}),
-  one&&['cut','Couper ici',()=>{snapshot();cutAt(one.t,at);laneSel=null;if(aed)aed.sel=[];changed()},null,!ok],
+  one&&['cut','Couper à la barre de lecture',()=>{snapshot();cutAt(one.t,at);laneSel=null;if(aed)aed.sel=[];changed()},null,!ok],
   canMerge(blocks)&&['join','Fusionner',()=>mergeBlocks(blocks)],
   ['copy','Copier',()=>copyBlocks(blocks)],gainRow(blocks),'-',['trash','Supprimer',()=>deleteBlocks(blocks),'danger']])}
 const laneMenu=(x,y,q)=>segMenu(x,y,selBlocks(),q);
@@ -7660,14 +7661,23 @@ function notesOf({f0,hop}){const out=[];let cur=null;const end=k=>{if(cur&&k-cur
 function nearest(m,set,prev){let best=Math.round(m),d=99;for(let k=Math.floor(m)-4;k<=Math.ceil(m)+4;k++)if(set.has(((k%12)+12)%12)&&Math.abs(k-m)<d){d=Math.abs(k-m);best=k}
  /* un petit élan pour rester sur la note déjà choisie, sinon ça papillonne */
  return prev!==null&&set.has(((prev%12)+12)%12)&&Math.abs(prev-m)<d+.18?prev:best}
+/* la note à viser d'après le MIDI ; rien si la voix en est trop loin, pour rester naturel : la gamme reprend alors la main */
+function followNote(m,guide,q,mode,scale,held){const now=guide.filter(n=>n.s<=q+1e-6&&n.s+n.d>q+1e-6);if(!now.length)return null;
+ const near=(set,most)=>{if(!set.size)return null;const k=nearest(m,set,held);return set.has(((k%12)+12)%12)&&Math.abs(k-m)<=most?k:null},played=new Set(now.map(n=>n.k%12));
+ if(mode==='chord'){const root=Math.min(...now.map(n=>n.k))%12,missing=new Set();
+  for(const steps of[[4,3],[7,6,8]])if(!steps.some(x=>played.has((root+x)%12))){const x=steps.find(x=>scale.has((root+x)%12));if(x!==undefined)missing.add((root+x)%12)}
+  const k=near(missing,3);if(k!==null)return k}
+ return near(played,2.6)}
 /* décalage en demi-tons et gain, image par image */
 function tunePlan(t,c,pd){const{f0,hop,notes}=pd,u=t.tune,f=stretchOf(c),n=f0.length,shift=new Float32Array(n),gain=new Float32Array(n),sets=new Map();
- const edits=(u.notes||[]).filter(e=>e.a===c.asset).map(e=>{const s=(e.s-(c.off||0))*f,en=(e.e-(c.off||0))*f;let sum=0,k=0;for(let i=Math.max(0,Math.ceil(s/hop));i<n&&i*hop<en;i++)if(f0[i]){sum+=midiOf(f0[i]);k++}return{s,e:en,d:k?e.n-sum/k:0}});
+ const edits=(u.notes||[]).filter(e=>e.a===c.asset).map(e=>{const s=(e.s-(c.off||0))*f,en=(e.e-(c.off||0))*f;let sum=0,k=0;for(let i=Math.max(0,Math.ceil(s/hop));i<n&&i*hop<en;i++)if(f0[i]){sum+=midiOf(f0[i]);k++}return{s,e:en,n:e.n,d:k?e.n-sum/k:0}});
+ const ref=u.follow&&track(u.follow.id),guide=ref&&ref.notes;let held=null;
  let prev=null,cur=0,on=false;const tau=Math.max(0,u.speed??20)/1000,alpha=tau?1-Math.exp(-hop/tau):1;
  for(let i=0;i<n;i++){const sec=i*hop,p=tuneAt(t,c.start+sec/spq());gain[i]=Math.pow(10,p.gain/20);
-  if(!f0[i]){on=false;prev=null;shift[i]=cur;continue}
+  if(!f0[i]){on=false;prev=held=null;shift[i]=cur;continue}
   const m=midiOf(f0[i]),ed=edits.find(e=>sec>=e.s-1e-4&&sec<e.e);let want;
-  if(ed)want=ed.d;else{let set=sets.get(p.code);if(!set)sets.set(p.code,set=allowed(p.code));prev=nearest(m,set,prev);want=(prev-m)*p.amt/100}
+  if(ed){const sung=notes.find(x=>sec>=x.s&&sec<x.e);want=sung?ed.n-sung.avg:ed.d}else{let set=sets.get(p.code);if(!set)sets.set(p.code,set=allowed(p.code));
+   const aim=guide&&followNote(m,guide,c.start+sec/spq(),u.follow.mode,set,held);held=aim??null;prev=nearest(m,set,prev);want=((aim??prev)-m)*p.amt/100}
   cur=on&&!ed?cur+(want-cur)*alpha:want;on=true;shift[i]=cur}
  return{shift,gain,notes}}
 /* TD-PSOLA : on redistribue les périodes de la voix, sans toucher à sa couleur */
@@ -7684,7 +7694,8 @@ function resynth(chs,mono,sr,pd,plan){const{f0,hop}=pd,N=mono.length,H=hop*sr,ou
   for(let c=0;c<chs.length;c++)out[c][i]=((w?out[c][i]/ws[i]*w:0)+chs[c][i]*(1-w))*g}
  return out}
 const tunedCache=new Map();
-const tuneKey=(t,c)=>JSON.stringify([c.asset,c.off||0,c.dur,stretchOf(c),!!c.clean,c.start,P.bpm,t.tune.amt,t.tune.gain,t.tune.code,t.tune.speed,t.tune.notes,t.auto?.on?['at:amt','at:gain','at:scale'].map(k=>t.auto.lines[k]||0):0]);
+const followKey=t=>{const f=t.tune.follow,r=f&&track(f.id);return r?[f.mode,r.notes.map(n=>[n.s,n.d,n.k])]:0};
+const tuneKey=(t,c)=>JSON.stringify([c.asset,c.off||0,c.dur,stretchOf(c),!!c.clean,c.start,P.bpm,t.tune.amt,t.tune.gain,t.tune.code,t.tune.speed,t.tune.notes,followKey(t),t.auto?.on?['at:amt','at:gain','at:scale'].map(k=>t.auto.lines[k]||0):0]);
 async function tuned(t,c,raw){const key=tuneKey(t,c);let p=tunedCache.get(key);
  if(!p){p=(async()=>{const long=raw.len>30;if(long){status('Autotune en cours…',true);await sleep(30)}const pd=await pitchOf(raw).p,sr=raw.buf.sampleRate,a=Math.max(0,Math.round(raw.off*sr)),mono=monoOf(raw.buf,raw.off,raw.len),chs=[];
    for(let i=0;i<raw.buf.numberOfChannels;i++)chs.push(raw.buf.getChannelData(i).subarray(a,a+mono.length));
@@ -7693,7 +7704,7 @@ async function tuned(t,c,raw){const key=tuneKey(t,c);let p=tunedCache.get(key);
  return p}
 /* après un réglage : la lecture repart avec le nouveau son */
 let tuneSig='',tuneT=0;
-const tuneState=()=>JSON.stringify(P.tracks.filter(t=>t.tune).map(t=>[t.id,t.tune,t.auto?.on&&['at:amt','at:gain','at:scale'].map(k=>t.auto.lines[k]||0)]));
+const tuneState=()=>JSON.stringify(P.tracks.filter(t=>t.tune).map(t=>[t.id,t.tune,followKey(t),t.auto?.on&&['at:amt','at:gain','at:scale'].map(k=>t.auto.lines[k]||0)]));
 function retune(){clearTimeout(tuneT);tuneT=setTimeout(()=>{const s=tuneState();if(s===tuneSig)return;tuneSig=s;events=null;save();if(tr&&!tr.rec)seek(nowQ());else if(fxOpen())drawFx()},220)}
 
 /* ---------- autotune : le menu, posé sur l'éditeur audio ---------- */
@@ -7742,8 +7753,8 @@ function refMenu(id,x,y){const list=P.tracks.filter(k=>k.id!==id&&(k.type==='mid
  showMenu(x,y,list.length?[el('small',{textContent:'Piste de référence'}),...list.map(k=>[k.type==='midi'?'note':'mic',k.name+' · '+(k.type==='midi'?'MIDI':'audio'),()=>applyScaleFrom(id,k.id)])]:[el('small',{textContent:'Aucune autre piste avec des notes ou du son.'})])}
 const detectTune=async id=>{const t=track(id);if(!t)return;if(!t.clips.length)return status('Enregistre ou importe d’abord du son.');return applyScaleFrom(id,id)};
 function buildTune(wrap){const t=aedTrack();aedEl.classList.add('tune');
- const top=el('div',{className:'tn tn-top'}),head=el('div',{className:'tn tn-track'}),lane=el('div',{className:'tn tn-lane'},el('canvas',{id:'tlane'})),notes=el('div',{className:'tn tn-pitch'},el('canvas',{id:'tnotes'})),foot=el('div',{className:'tn tn-foot'});
- wrap.before(top,head);wrap.after(lane,notes,foot);
+ const top=el('div',{className:'tn tn-top'}),head=el('div',{className:'tn tn-track'}),lane=el('div',{className:'tn tn-lane'},el('canvas',{id:'tlane'})),midi=el('div',{className:'tn tn-midi'}),notes=el('div',{className:'tn tn-pitch'},el('canvas',{id:'tnotes'})),foot=el('div',{className:'tn tn-foot'});
+ wrap.before(top,head);wrap.after(lane,midi,notes,foot);
  const lc=lane.firstChild,qAt=e=>Math.max(0,(e.clientX-lc.getBoundingClientRect().left+wrap.scrollLeft)/aed.p);
  lc.onpointerdown=e=>{const tk=aedTrack();if(!tk||tr?.rec||!curLine(tk))return;curveDown(e,lc,tk,qAt,aed.p,lc.clientHeight,()=>drawAed());
   if(e.button===0){const up=()=>{lc.removeEventListener('pointerup',up);if(!tr&&lastKey.p)seek(lastKey.p[0]);retune()};lc.addEventListener('pointerup',up)}};
@@ -7752,7 +7763,7 @@ function buildTune(wrap){const t=aedTrack();aedEl.classList.add('tune');
 /* redessine le menu : les boutons seulement quand une valeur change, les traits à chaque fois */
 function drawTune(){const t=aedTrack(),top=aedEl.querySelector('.tn-top');if(!t||!t.tune||!top)return;const u=t.tune,now=tuneAt(t,nowQ()),a=t.auto,auto=!!a?.on;
  if(auto&&!a.cur?.startsWith('at:'))a.cur='at:amt';
- const sig=JSON.stringify([t.id,t.name,u.on,u.mode,now,u.speed,auto,auto&&a.cur,P.tracks.filter(x=>x.type==='audio').map(x=>[x.id,x.name])]);
+ const sig=JSON.stringify([t.id,t.name,u.on,u.mode,now,u.speed,auto,auto&&a.cur,P.tracks.filter(x=>x.type==='audio').map(x=>[x.id,x.name]),t.tview,u.follow,P.tracks.filter(x=>x.type==='midi'&&x.notes.length).map(x=>[x.id,x.name])]);
  if((sig!==aedEl.dataset.sig||aedEl._t!==t)&&!tuneHeld.on){aedEl.dataset.sig=sig;aedEl._t=t;
   const mode=(id,text)=>{const b=el('button',{textContent:text,onclick:()=>{u.mode=id;save();drawAed()}});b.setAttribute('aria-pressed',u.mode===id);return b};
   const sw=el('button',{className:'tog',title:'Activer ou couper l’autotune',onclick:()=>{keepUndo(t.id);track(t.id).tune.on=!u.on;save();renderRows();retune();drawAed()}});sw.setAttribute('role','switch');sw.setAttribute('aria-checked',u.on);sw.setAttribute('aria-label','Autotune');
@@ -7767,6 +7778,7 @@ function drawTune(){const t=aedTrack(),top=aedEl.querySelector('.tn-top');if(!t|
   sp.oninput=()=>{if(!sheld){keepUndo(t.id);sheld=true}track(t.id).tune.speed=+sp.value;sv.textContent=sp.value+' ms';retune()};sp.onchange=()=>sheld=false;
   foot.textContent='';foot.append(el('div',{className:'tn-knob'},amt),el('label',{className:'tn-slide'},el('span',null,'Gain ',gv),g),...(u.mode==='adv'?[el('label',{className:'tn-slide'},el('span',null,'Vitesse de correction ',sv),sp)]:[]))}
  aedEl.querySelector('.tn-track').style.setProperty('--c',colorOf(t));
+ const bar=aedEl.querySelector('.tn-midi');bar.hidden=u.mode!=='adv';if(u.mode==='adv'&&!tuneHeld.on){const key=JSON.stringify([t.id,t.tview,u.follow,P.tracks.filter(x=>x.type==='midi'&&x.notes.length).map(x=>[x.id,x.name])]);if(bar.dataset.key!==key){bar.dataset.key=key;midiBar(t,bar)}}
  aedEl.querySelector('.tn-lane').hidden=!auto;aedEl.querySelector('.tn-pitch').hidden=u.mode!=='adv';
  if(auto)drawTuneLane(t);if(u.mode==='adv')drawNotes(t)}
 function tuneCanvas(id){const c=$(id),wrap=aedEl.querySelector('.awrap'),w=c.parentElement.clientWidth,h=c.parentElement.clientHeight,r=devicePixelRatio||1;c.width=w*r;c.height=h*r;c.style.width=w+'px';c.style.height=h+'px';
@@ -7777,30 +7789,92 @@ function drawTuneLane(t){const{g,w,h,sx,X}=tuneCanvas('tlane'),d=curLine(t);if(!
 /* mode avancé : chaque note chantée est un bloc qu'on monte ou descend */
 const planCache=new Map();
 function planOf(t,c,d){const key=tuneKey(t,c);let p=planCache.get(key);if(!p){planCache.set(key,p=tunePlan(t,c,d));if(planCache.size>24)planCache.delete(planCache.keys().next().value)}return p}
-const noteBoxes=[];let noteView={lo:48,hi:72};
+const noteBoxes=[];let noteView={lo:48,hi:72,shift:0,acc:0,id:null};
+IC.eye='M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z';
+IC.eyeoff=IC.eye+'M4 4l16 16';
+/* ce qu'on affiche : la piste MIDI en fond, son octave et l'œil ; rien de tout ça ne change le son */
+const viewOf=t=>({ref:'',oct:0,eye:true,...t.tview});
+function setView(t,change){const real=track(t.id);real.tview={...viewOf(real),...change};save();drawAed()}
+const refTrack=t=>{const r=track(viewOf(t).ref);return r&&r.type==='midi'?r:null};
 function drawNotes(t){const c=$('tnotes');if(!c)return;const list=[];let waiting_=false;
  for(const k of t.clips){const raw=rawReady(k);if(!raw){waiting_=true;rawSound(k).then(r=>pitchOf(r).p).then(()=>aed?.tune&&drawAed());continue}const e=pitchOf(raw);if(!e.data){waiting_=true;e.p.then(()=>aed?.tune&&drawAed());continue}list.push([k,e.data])}
- const all=list.flatMap(([,d])=>d.notes.map(n=>n.avg));if(!noteView.drag){noteView.lo=all.length?Math.floor(Math.min(...all))-3:48;noteView.hi=all.length?Math.ceil(Math.max(...all))+3:72}
- const{g,w,h,sx,X}=tuneCanvas('tnotes'),{lo,hi}=noteView,rh=h/(hi-lo+1),Y=m=>h-(m-lo+.5)*rh,set=allowed(tuneAt(t,nowQ()).code);
- g.font='600 9px Sora,system-ui,sans-serif';for(let m=lo;m<=hi;m++){const inS=set.has(m%12);g.fillStyle=inS?'rgba(255,255,255,.07)':'rgba(0,0,0,0)';g.fillRect(sx,Y(m)-rh/2+.5,w,rh-1);g.fillStyle=inS?'#cfcbe6':'#5d5977';if(rh>=8)g.fillText(ROOT_NAMES[m%12]+(Math.floor(m/12)-1),sx+4,Y(m)+3)}
- noteBoxes.length=0;const col=colorOf(t);
- for(const[k,d]of list){const f=stretchOf(k),q=sec=>k.start+sec/spq(),plan=planOf(t,k,d);
-  for(const n of d.notes){const s=(k.off||0)+n.s/f,e=(k.off||0)+n.e/f,ed=(t.tune.notes||[]).find(x=>x.a===k.asset&&x.s<(s+e)/2&&x.e>(s+e)/2),i=Math.floor((n.s+n.e)/2/d.hop),to=ed?ed.n:Math.round(n.avg+(t.tune.on?plan.shift[i]||0:0)),x=X(q(n.s)),bw=Math.max(4,X(q(n.e))-x),drag=noteView.drag&&noteView.drag.asset===k.asset&&Math.abs(noteView.drag.s-s)<1e-4,at=drag?noteView.drag.n:to;
-   g.fillStyle=col;g.globalAlpha=ed||drag?1:.6;g.fillRect(x,Y(at)-rh/2+1,bw,Math.max(3,rh-2));g.globalAlpha=1;if(ed||drag){g.strokeStyle='#fff';g.lineWidth=1.5;g.strokeRect(x+.5,Y(at)-rh/2+1.5,bw-1,Math.max(2,rh-3))}
-   noteBoxes.push({x0:x,x1:x+bw,y:Y(at),rh,asset:k.asset,s,e,n:at,avg:n.avg,edited:!!ed})}
+ if(noteView.id!==t.id){noteView.id=t.id;noteView.shift=0}
+ const all=list.flatMap(([,d])=>d.notes.map(n=>n.avg));
+ if(!noteView.drag){let lo=all.length?Math.floor(Math.min(...all))-3:48,hi=all.length?Math.ceil(Math.max(...all))+3:72;if(hi-lo<17){const more=17-(hi-lo);lo-=Math.floor(more/2);hi+=Math.ceil(more/2)}
+  noteView.shift=Math.max(21-lo,Math.min(108-hi,noteView.shift));noteView.lo=lo+noteView.shift;noteView.hi=hi+noteView.shift}
+ const{g,w,h,sx,X}=tuneCanvas('tnotes'),{lo,hi}=noteView,rh=h/(hi-lo+1),Y=m=>h-(m-lo+.5)*rh,set=allowed(tuneAt(t,nowQ()).code),view=viewOf(t),ref=refTrack(t);
+ g.font='600 9px Sora,system-ui,sans-serif';for(let m=lo;m<=hi;m++){const inS=set.has(m%12);g.fillStyle=inS?'rgba(255,255,255,.07)':'rgba(0,0,0,0)';g.fillRect(sx,Y(m)-rh/2+.5,w,rh-1)}
+ /* le MIDI en fond, en lecture seule */
+ if(ref){const color=colorOf(ref);for(const n of ref.notes){const m=n.k+12*view.oct,x=X(n.s),bw=Math.max(3,X(n.s+n.d)-x);if(m<lo||m>hi||x>sx+w||x+bw<sx)continue;
+   g.fillStyle=color;g.globalAlpha=view.eye?.22:.75;g.fillRect(x,Y(m)-rh/2+1,bw,Math.max(3,rh-2));g.globalAlpha=view.eye?.8:1;g.strokeStyle=color;g.lineWidth=1;g.strokeRect(x+.5,Y(m)-rh/2+1.5,bw-1,Math.max(2,rh-3));g.globalAlpha=1}}
+ for(let m=lo;m<=hi;m++){g.fillStyle=set.has(m%12)?'#cfcbe6':'#5d5977';if(rh>=8)g.fillText(ROOT_NAMES[m%12]+(Math.floor(m/12)-1),sx+4,Y(m)+3)}
+ noteBoxes.length=0;const col=colorOf(t),u=t.tune;
+ if(view.eye)for(const[k,d]of list){const f=stretchOf(k),off=k.off||0,end=off+d.f0.length*d.hop/f,plan=planOf(t,k,d),xOf=v=>X(k.start+(v-off)*f/spq());
+  const edits=(u.notes||[]).filter(x=>x.a===k.asset&&x.e>off+1e-3&&x.s<end-1e-3),blocks=edits.map(x=>({s:x.s,e:x.e,n:x.n,edited:true}));
+  for(const n of d.notes){let parts=[[off+n.s/f,off+n.e/f]];for(const x of edits)parts=parts.flatMap(([a,b])=>x.e<=a||x.s>=b?[[a,b]]:[[a,x.s],[x.e,b]].filter(p=>p[1]-p[0]>.03));
+   for(const[a,b]of parts){const i=Math.floor(((a+b)/2-off)*f/d.hop);blocks.push({s:a,e:b,n:Math.round(n.avg+(u.on?plan.shift[i]||0:0)),avg:n.avg,edited:false})}}
+  for(const n of blocks){const drag=noteView.drag&&noteView.drag.asset===k.asset&&Math.abs(noteView.drag.from-n.s)<1e-4,at=drag?noteView.drag.n:n.n,s=drag?noteView.drag.s:n.s,e=drag?noteView.drag.e:n.e,x=xOf(s),bw=Math.max(4,xOf(e)-x);
+   g.fillStyle=col;g.globalAlpha=n.edited||drag?1:.6;g.fillRect(x,Y(at)-rh/2+1,bw,Math.max(3,rh-2));g.globalAlpha=1;if(n.edited||drag){g.strokeStyle='#fff';g.lineWidth=1.5;g.strokeRect(x+.5,Y(at)-rh/2+1.5,bw-1,Math.max(2,rh-3))}
+   noteBoxes.push({x0:x,x1:x+bw,y:Y(at),rh,asset:k.asset,s:n.s,e:n.e,n:at,avg:n.avg??n.n,edited:n.edited,off,end,start:k.start,f})}
   /* la voix telle qu'elle a été chantée */
-  g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1.2;g.beginPath();let pen=false;for(let i=0;i<d.f0.length;i++){if(!d.f0[i]){pen=false;continue}const x=X(q(i*d.hop)),y=Y(midiOf(d.f0[i]));pen?g.lineTo(x,y):g.moveTo(x,y);pen=true}g.stroke()}
- if(waiting_){g.fillStyle='#fff';g.fillText('Analyse de la voix…',sx+60,14)}else if(!noteBoxes.length){g.fillStyle='#fff';g.fillText('Aucune note chantée à retoucher.',sx+60,14)}
+  g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1.2;g.beginPath();let pen=false;for(let i=0;i<d.f0.length;i++){if(!d.f0[i]){pen=false;continue}const x=X(k.start+i*d.hop/spq()),y=Y(midiOf(d.f0[i]));pen?g.lineTo(x,y):g.moveTo(x,y);pen=true}g.stroke()}
+ if(waiting_){g.fillStyle='#fff';g.fillText('Analyse de la voix…',sx+60,14)}else if(view.eye&&!noteBoxes.length){g.fillStyle='#fff';g.fillText('Aucune note chantée à retoucher.',sx+60,14)}
  g.fillStyle='#fff';g.fillRect(X(nowQ()),0,1.5,h)}
-const setNote=(t,b,n)=>{const u=track(t.id).tune;u.notes=(u.notes||[]).filter(x=>!(x.a===b.asset&&x.s<b.e-1e-4&&x.e>b.s+1e-4));if(n!==null)u.notes.push({a:b.asset,s:b.s,e:b.e,n})};
-function noteEvents(c,wrap){const hit=e=>{const r=c.getBoundingClientRect(),x=e.clientX-r.left+wrap.scrollLeft,y=e.clientY-r.top;return noteBoxes.find(b=>x>=b.x0-2&&x<=b.x1+2&&Math.abs(y-b.y)<=Math.max(9,b.rh/2+2))};
- const menu=(b,x,y)=>showMenu(x,y,[el('small',{textContent:ROOT_NAMES[b.n%12]+(Math.floor(b.n/12)-1)}),['up','Monter d’un demi-ton',()=>{keepUndo(aed.id);setNote(aedTrack(),b,b.n+1);retune();drawAed()}],['down','Descendre d’un demi-ton',()=>{keepUndo(aed.id);setNote(aedTrack(),b,b.n-1);retune();drawAed()}],['undo','Revenir à la correction automatique',()=>{keepUndo(aed.id);setNote(aedTrack(),b,null);retune();drawAed()},null,!b.edited]]);
+/* au choix d'une piste, on l'affiche à l'octave la plus proche de la voix */
+function nearOct(ref){const l=ref.notes.map(n=>n.k).sort((a,b)=>a-b);return l.length?Math.max(-5,Math.min(5,Math.round(((noteView.lo+noteView.hi)/2-l[l.length>>1])/12))):0}
+/* les notes retouchées ne se chevauchent jamais : la nouvelle rogne les autres */
+function putNote(t,asset,s,e,n){const u=track(t.id).tune;u.notes=(u.notes||[]).flatMap(x=>x.a!==asset||x.e<=s+1e-4||x.s>=e-1e-4?[x]:[x.s<s-.03&&{...x,e:s},x.e>e+.03&&{...x,s:e}].filter(Boolean));if(n!==null)u.notes.push({a:asset,s,e,n})}
+const setNote=(t,b,n)=>putNote(t,b.asset,b.s,b.e,n);
+/* la barre de lecture, exprimée dans le temps du son d'origine */
+const barIn=b=>b.off+(nowQ()-b.start)*spq()/b.f;
+function noteEvents(c,wrap){const local=e=>{const r=c.getBoundingClientRect();return{x:e.clientX-r.left+wrap.scrollLeft,y:e.clientY-r.top}};
+ const hit=e=>{const{x,y}=local(e),near=noteBoxes.filter(b=>x>=b.x0-3&&x<=b.x1+3&&Math.abs(y-b.y)<=Math.max(9,b.rh/2+2));return near.find(b=>x>=b.x0&&x<b.x1)||near[0]};
+ const edge=(e,b)=>{const{x}=local(e),z=e.pointerType==='touch'?14:7;if(b.x1-b.x0<z*2.4)return x>b.x1-(b.x1-b.x0)/3?'e':'';return x<b.x0+z?'s':x>b.x1-z?'e':''};
+ const act=fn=>()=>{const t=aedTrack();if(!t)return;keepUndo(t.id);fn(t);retune();drawAed()};
+ const menu=(b,x,y)=>{const v=barIn(b),inside_=v>b.s+.03&&v<b.e-.03,reach=!inside_&&v>=b.off&&v<=b.end&&(v<b.s-.03||v>b.e+.03);
+  showMenu(x,y,[el('small',{textContent:ROOT_NAMES[b.n%12]+(Math.floor(b.n/12)-1)}),
+   ['cut','Couper à la barre de lecture',act(t=>{putNote(t,b.asset,b.s,v,b.n);putNote(t,b.asset,v,b.e,b.n)}),null,!inside_],
+   reach&&['stretch','Allonger jusqu’à la barre de lecture',act(t=>putNote(t,b.asset,Math.min(b.s,v),Math.max(b.e,v),b.n))],
+   ['up','Monter d’un demi-ton',act(t=>setNote(t,b,b.n+1))],['down','Descendre d’un demi-ton',act(t=>setNote(t,b,b.n-1))],['undo','Revenir à la correction automatique',act(t=>setNote(t,b,null)),null,!b.edited]])};
  c.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const b=hit(e);if(b)menu(b,e.clientX,e.clientY)};
- c.onpointerdown=e=>{const t=aedTrack(),b=hit(e);if(e.button!==0||!t||!b)return;e.preventDefault();e.stopPropagation();c.setPointerCapture(e.pointerId);const y0=e.clientY;let moved=false;noteView.drag={asset:b.asset,s:b.s,n:b.n};
-  const lp=e.pointerType==='touch'&&setTimeout(()=>{if(!moved){done();menu(b,e.clientX,e.clientY)}},480);
-  const done=()=>{clearTimeout(lp);c.onpointermove=c.onpointerup=c.onpointercancel=null;noteView.drag=null};
-  c.onpointermove=ev=>{const d=Math.round((y0-ev.clientY)/b.rh);if(!moved&&Math.abs(ev.clientY-y0)<5)return;moved=true;noteView.drag.n=b.n+d;drawAed()};
-  c.onpointerup=ev=>{const n=noteView.drag.n;done();if(moved&&n!==b.n){keepUndo(t.id);setNote(t,b,n);retune()}drawAed()};c.onpointercancel=()=>{done();drawAed()}}}
+ /* la molette monte et descend d'octave en octave, le défilement de côté reste le même */
+ c.addEventListener('wheel',e=>{e.preventDefault();if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){wrap.scrollLeft+=e.deltaX;return}
+  noteView.acc+=e.deltaY*(e.deltaMode===1?16:1);const step=Math.trunc(noteView.acc/24);if(step){noteView.acc-=step*24;noteView.shift-=step;drawAed()}},{passive:false});
+ c.onpointermove=e=>{if(noteView.drag||e.pointerType!=='mouse')return;const b=hit(e);c.style.cursor=!b?'grab':edge(e,b)?'ew-resize':'ns-resize'};
+ const hover=c.onpointermove;
+ c.onpointerdown=e=>{const t=aedTrack();if(e.button!==0||!t)return;e.preventDefault();e.stopPropagation();c.setPointerCapture(e.pointerId);const b=hit(e),x0=e.clientX,y0=e.clientY;let moved=false,lp=0;
+  const done=()=>{clearTimeout(lp);c.onpointermove=hover;c.onpointerup=c.onpointercancel=null;noteView.drag=null};
+  if(!b){/* dans le vide : glisser fait défiler, toucher place la barre de lecture */
+   const sl=wrap.scrollLeft,sh=noteView.shift,rh=c.clientHeight/(noteView.hi-noteView.lo+1),x=local(e).x;
+   c.onpointermove=ev=>{if(!moved&&Math.hypot(ev.clientX-x0,ev.clientY-y0)<5)return;moved=true;noteView.shift=sh+Math.round((ev.clientY-y0)/rh);wrap.scrollLeft=sl-(ev.clientX-x0);drawAed()};
+   c.onpointerup=()=>{done();if(!moved&&!tr?.rec){seek(Math.max(0,x/aed.p));drawAed()}};c.onpointercancel=done;return}
+  const side=edge(e,b),toSrc=px=>b.off+(px/aed.p-b.start)*spq()/b.f;noteView.drag={asset:b.asset,from:b.s,s:b.s,e:b.e,n:b.n};
+  if(e.pointerType==='touch')lp=setTimeout(()=>{if(!moved){done();menu(b,x0,y0)}},480);
+  c.onpointermove=ev=>{if(!moved&&Math.hypot(ev.clientX-x0,ev.clientY-y0)<5)return;moved=true;const d=noteView.drag;
+   if(side==='s')d.s=Math.max(b.off,Math.min(b.e-.05,toSrc(local(ev).x)));else if(side==='e')d.e=Math.min(b.end,Math.max(b.s+.05,toSrc(local(ev).x)));else d.n=b.n+Math.round((y0-ev.clientY)/b.rh);drawAed()};
+  c.onpointerup=()=>{const d=noteView.drag;done();if(moved&&(d.n!==b.n||d.s!==b.s||d.e!==b.e)){keepUndo(t.id);if(b.edited)setNote(t,b,null);putNote(t,b.asset,d.s,d.e,d.n);retune()}drawAed()};c.onpointercancel=()=>{done();drawAed()}}}
+
+/* ---------- la barre du fond MIDI : choisir la piste, automatiser, œil et octave affichée ---------- */
+function importMidiRef(t){const input=el('input',{type:'file',accept:'.mid,.midi,audio/midi'});input.onchange=async()=>{const f=input.files[0];if(!f)return;let m;
+  try{m=parseMidi(await f.arrayBuffer())}catch(e){return note('Ouverture impossible',f.name+' : '+e.message)}
+  snapshot();const keep=armed;let first=null;
+  for(const x of m.parts){const bank=midiBank(x.prog),base=(x.name||f.name.replace(/\.[^.]+$/,'')).slice(0,50);let name=base,j=2;while(P.tracks.some(k=>k.name===name))name=base+' '+j++;
+   const made=newTrack({name,bank,folder:fileFor({type:'midi',bank,name:bank})});made.notes=x.notes.map(n=>({s:n.s,d:n.d,k:n.k,v:n.v}));made.cc=x.cc;first||=made}
+  armed=keep;const u=track(t.id).tune;if(u.follow){u.follow={...u.follow,id:first.id};retune()}changed();projectBanks();setView(t,{ref:first.id,oct:nearOct(first)});status('« '+first.name+' » ajoutée au projet et affichée en fond.')};input.click()}
+function midiBar(t,box){const view=viewOf(t),ref=refTrack(t),follow=t.tune.follow,midi=P.tracks.filter(x=>x.type==='midi'&&x.notes.length);box.textContent='';
+ const list=el('select',{title:'Notes MIDI affichées en fond'},el('option',{value:'',textContent:'Aucun MIDI en fond'}),...midi.map(x=>el('option',{value:x.id,textContent:x.name})),el('option',{value:'+',textContent:'Importer un fichier MIDI…'}));
+ list.value=ref?ref.id:'';list.setAttribute('aria-label','MIDI en fond');
+ list.onchange=()=>{list.blur();const v=list.value;if(v==='+'){list.value=ref?ref.id:'';return importMidiRef(t)}
+  if(track(t.id).tune.follow){keepUndo(t.id);const u=track(t.id).tune;if(v)u.follow={...u.follow,id:v};else delete u.follow;retune()}setView(t,{ref:v,oct:v?nearOct(track(v)):0,eye:v?view.eye:true})};
+ box.append(list);
+ if(ref){const auto=el('button',{textContent:'Automatiser sur ces notes',title:'L’autotune vise les notes de cette piste',onclick:()=>{auto.blur();keepUndo(t.id);const u=track(t.id).tune;if(u.follow)delete u.follow;else u.follow={id:ref.id,mode:'mel'};save();retune();drawAed()}});auto.setAttribute('aria-pressed',!!follow);box.append(auto);
+  if(follow){const mode=el('select',{title:'Comment l’autotune suit le MIDI'},el('option',{value:'mel',textContent:'Suivre les notes'}),el('option',{value:'chord',textContent:'Compléter l’accord'}));mode.value=follow.mode;mode.setAttribute('aria-label','Façon de suivre');
+   mode.onchange=()=>{mode.blur();keepUndo(t.id);track(t.id).tune.follow={id:ref.id,mode:mode.value};save();retune();drawAed()};box.append(mode)}}
+ const right=el('div',{className:'tn-eyes'});
+ if(ref&&!view.eye){const step=(ic,label,d)=>{const b=ib(ic);b.className='ic';b.title=label;b.setAttribute('aria-label',label);b.onclick=()=>{b.blur();setView(t,{oct:Math.max(-5,Math.min(5,viewOf(track(t.id)).oct+d))})};return b};
+  right.append(step('down','Afficher le MIDI une octave plus bas',-1),el('span',{textContent:(view.oct>0?'+':'')+view.oct+' oct'}),step('up','Afficher le MIDI une octave plus haut',1))}
+ const eye=ib(view.eye?'eye':'eyeoff');eye.className='ic tn-eye';eye.title=view.eye?'Cacher les notes de l’autotune':'Montrer les notes de l’autotune';eye.setAttribute('aria-label',eye.title);eye.setAttribute('aria-pressed',view.eye);eye.onclick=()=>{eye.blur();setView(t,{eye:!viewOf(track(t.id)).eye})};
+ right.append(eye);box.append(right)}
 
 /* ---------- entrées et sorties du son : réglages propres à cet appareil ---------- */
 const RAW={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
