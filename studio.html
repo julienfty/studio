@@ -454,7 +454,7 @@ dialog .tabs button[aria-pressed=true]{background:#7b4dff;border-color:#7b4dff;c
 #fx .revsync label{display:flex;align-items:center;justify-content:space-between;gap:8px}#fx .revsync .sw_{justify-content:flex-start}
 #fx .eqwrap{flex:1;min-height:200px;display:flex;flex-direction:column;gap:6px}
 #fx .eqc{flex:1;min-height:150px;width:100%;background:#08070d;border:1px solid var(--line);border-radius:12px;touch-action:none;cursor:crosshair;height:0}
-#fx .eqbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;font-variant-numeric:tabular-nums}
+#fx .eqbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;font-variant-numeric:tabular-nums}#fx .eqwrap{position:relative}#fx .eqwrap .eqauto{position:absolute;top:8px;right:8px;z-index:2;background:#2aa4ff;color:#000;font-weight:600}
 .rot{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:56px;font-size:10px;font-weight:600;color:var(--dim)}
 .rot output{color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .dial{--r:0;width:40px;height:40px;flex:none;border-radius:50%;position:relative;cursor:ns-resize;touch-action:none;background:conic-gradient(from 225deg,var(--c,#8b7bff) calc(var(--r)*270deg),rgba(255,255,255,.14) 0 270deg,transparent 0)}
@@ -6906,9 +6906,62 @@ function fxEditor(id,x){const f=FX[x.type];if(!f)return el('p',{className:'dim',
    pick('beats',[[0,'1 mesure'],[1,'1 temps'],[2,'2 temps'],[8,'8 temps']],'Longueur'),pick('pre',[[128,'1/128'],[64,'1/64'],[32,'1/32'],[16,'1/16']],'Pré-délai')),
   group('Filtres',knob('lowcut'),knob('highcut'),knob('midcut')),group('Espace',timed('predelay'),knob('size'),knob('diffusion')),
   group('Queue',timed('decay'),knob('damping'),knob('bass'),knob('mod')),group('Niveaux',knob('early'),knob('wet'),knob('dry'),knob('sep')));return root}
+/* ---------- égaliseur « Auto » : écoute toute la piste, règle la courbe partie par partie et pose les clés ---------- */
+const AEQ_N=4096,AEQ_F=Array.from({length:27},(_,i)=>40*2**(i/3));
+const AEQ_PTS=[{i:'a1',type:'lowcut',f:30,g:0,q:.707},{i:'a2',type:'lowshelf',f:120,g:0,q:.7,lo:40,hi:200},{i:'a3',type:'peak',f:350,g:0,q:1,lo:220,hi:600},{i:'a4',type:'peak',f:1100,g:0,q:1,lo:700,hi:1800},{i:'a5',type:'peak',f:3200,g:0,q:1.2,lo:2200,hi:5200},{i:'a6',type:'highshelf',f:8000,g:0,q:.7,lo:6000,hi:16000}];
+/* énergie par tiers d'octave, mesure par mesure (null : silence) */
+async function aeqListen(buf,barSec,bars){const L=buf.getChannelData(0),R=buf.getChannelData(buf.numberOfChannels>1?1:0),sr=buf.sampleRate,hop=AEQ_N/2,frames=[];let top=0;
+ for(let at=0;at+AEQ_N<=L.length;at+=hop){let e=0;for(let i=at;i<at+AEQ_N;i+=8){const v=(L[i]+R[i])/2;e+=v*v}const rms=Math.sqrt(e/(AEQ_N/8));if(rms>top)top=rms;frames.push({at,rms})}
+ const sums=Array.from({length:bars},()=>({n:0,p:new Float64Array(AEQ_F.length)})),re=new Float32Array(AEQ_N),im=new Float32Array(AEQ_N),win=Float32Array.from({length:AEQ_N},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/AEQ_N));let done=0;
+ for(const fr of frames){if(fr.rms<Math.max(.001,top*.04))continue;const bar=Math.floor((fr.at+AEQ_N/2)/sr/barSec);if(bar>=bars)continue;
+  for(let i=0;i<AEQ_N;i++){re[i]=(L[fr.at+i]+R[fr.at+i])/2*win[i];im[i]=0}fft(re,im);const s=sums[bar];s.n++;
+  AEQ_F.forEach((f,b)=>{const a=Math.max(1,Math.round(f/2**(1/6)*AEQ_N/sr)),z=Math.max(a,Math.round(f*2**(1/6)*AEQ_N/sr)-1);let p=0;for(let k=a;k<=z&&k<AEQ_N/2;k++)p+=re[k]*re[k]+im[k]*im[k];s.p[b]+=p});
+  if(!(++done%200))await yieldUI()}
+ return sums.map(s=>s.n?Array.from(s.p,p=>10*Math.log10(p/s.n+1e-12)):null)}
+/* la courbe qui rééquilibre un spectre : on rabote les bosses et les creux, sans jamais forcer */
+function aeqCurve(db){const max=Math.max(...db),used=db.map(v=>v>max-36),idx=db.map((_,i)=>i).filter(i=>used[i]);
+ /* équilibre visé : une pente douce de -2 dB par octave */
+ const tilted=db.map((v,i)=>v+2*Math.log2(AEQ_F[i]/1000)),ref=idx.reduce((a,i)=>a+tilted[i],0)/(idx.length||1);
+ const bump=db.map((v,i)=>{let s=0,n=0;for(let j=Math.max(0,i-3);j<=Math.min(db.length-1,i+3);j++){s+=db[j];n++}return v-s/n});
+ return AEQ_PTS.map(({lo,hi,...p})=>{if(!lo)return{...p};const zone=idx.filter(i=>AEQ_F[i]>=lo*.99&&AEQ_F[i]<=hi*1.01);if(!zone.length)return{...p};
+  const dev=zone.reduce((a,i)=>a+tilted[i]-ref,0)/zone.length;let g=-.35*dev,f=p.f;
+  if(p.type==='peak'){const worst=zone.reduce((a,i)=>Math.abs(bump[i])>Math.abs(bump[a])?i:a,zone[0]);f=Math.round(AEQ_F[worst]);g-=.4*bump[worst]}
+  /* on coupe franchement, on remonte avec prudence */
+  return{...p,f,g:Math.round(Math.max(-6,Math.min(4,g))*10)/10}})}
+const aeqGap=(a,b)=>Math.max(...a.map((p,i)=>Math.abs(p.g-b[i].g)));
+/* découpe en parties et clés : losange (saut net) après un silence ou un grand changement, sinon glissé d'un temps */
+function aeqKeys(levels,barLen){const curves=levels.map(l=>l&&aeqCurve(l)),parts=[];let gap=false;
+ curves.forEach((c,bar)=>{if(!c){gap=true;return}const last=parts[parts.length-1];
+  if(last&&aeqGap(c,last.curve)<1.5){last.n++;last.curve=last.curve.map((p,i)=>({...p,f:Math.round(p.f*(c[i].f/p.f)**(1/last.n)),g:Math.round((p.g+(c[i].g-p.g)/last.n)*10)/10}))}
+  else parts.push({bar,n:1,curve:c,gap});gap=false});
+ const keys=[];parts.forEach((part,i)=>{const q=i?part.bar*barLen:0;
+  if(!i){keys.push([0,part.curve]);return}const prev=parts[i-1].curve;
+  if(part.gap||aeqGap(part.curve,prev)>=3.5)keys.push([q,part.curve,1]);
+  else{const from=q-Math.min(1,barLen/2);if(from>keys[keys.length-1][0]+.2)keys.push([from,prev,1]);keys.push([q,part.curve])}});
+ return{keys,parts:parts.length}}
+let aeqBusy=false;
+async function autoEq(id,x){if(aeqBusy)return;const trs=tvSources(id),end=soundEnd(trs),live=itemOf(id,x.id);
+ if(!end||!live)return status('Rien à analyser : ajoute des notes ou de l’audio.');
+ aeqBusy=true;if(tr)pause();drawFx();status('Auto : écoute de toute la piste…');
+ const was=live.on;
+ try{live.on=false;let buf;try{buf=await renderMix(trs,end,true)}finally{live.on=was}
+  const barLen=barQ(),levels=await aeqListen(buf,barLen*spq(),Math.ceil(end/barLen-1e-6)),{keys,parts}=aeqKeys(levels,barLen);
+  if(!keys.length){status('Rien à analyser : la piste est silencieuse.');return}
+  const o=modObj(id),y=itemOf(id,x.id);if(!y)return;
+  if(o&&mst&&o.id===mst.id)mstMark();else keepUndo(id);
+  y.p={points:copy(keys[0][1])};eqSel=1;
+  if(o){const a=mst&&o.id===mst.id?mst.d.auto:(o.auto=o.auto||newAuto()),pre='fx:'+x.id+':';
+   for(const k of Object.keys(a.lines))if(k===pre+'all'||k===pre+'curve'||k.startsWith(pre+'p:'))delete a.lines[k];
+   if(keys.length>1){a.lines[pre+'curve']=copy(keys);a.on=true;a.cur=pre+'curve'}}
+  fxTouched();autoChanged();if(o)autoRedraw(o);
+  status(keys.length>1?'Égaliseur ajusté : '+parts+' parties, '+keys.length+' clés.':'Égaliseur ajusté sur toute la piste.')}
+ catch(e){console.warn(e);status('L’analyse n’a pas pu se faire.')}
+ finally{aeqBusy=false;drawFx()}}
+
 /* égaliseur : on tire les points sur la courbe */
 let eqSel=0,eqMeter;
 function eqEditor(id,x){const canvas=el('canvas',{className:'eqc',title:'Glisser un point : fréquence et gain · molette : largeur · double clic : ajouter ou retirer un point'}),bar=el('div',{className:'eqbar'}),wrap=el('div',{className:'eqwrap'},canvas,bar);
+ if(id!=='draft'&&!String(id).startsWith('z:'))wrap.append(el('button',{className:'eqauto',textContent:aeqBusy?'Analyse…':'Auto',disabled:aeqBusy,title:'Écoute toute la piste et règle l’égaliseur partie par partie',onclick:()=>autoEq(id,x)}));
  eqMeter=eqMeter||new OfflineAudioContext(1,1,44100);
  const live=()=>itemOf(id,x.id),pts=()=>{const y=live(),o=modulated(id);return fxParams('eq',(o&&y?autoItem(autoOf(o),y,nowQ()):y)?.p).points};
  const commit=(list,first)=>{if(modSet(id,'fx:'+x.id+':curve',list,first))return draw();if(first)keepUndo(id);const y=live();if(!y)return;y.p={points:list};fxTouched();draw()};
