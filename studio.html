@@ -5168,7 +5168,7 @@ const spq=()=>60/P.bpm, barQ=()=>P.num*4/P.den;
 const snapshot=()=>{undoStack.push(JSON.stringify(P));if(undoStack.length>60)undoStack.shift()};
 let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>put('meta',{id:'project',json:JSON.stringify(P)}),300)}
 function changed(){save();events=null;render();applyFx()}
-function undo(){const s=undoStack.pop();if(!s)return status('Rien à annuler.');P=JSON.parse(s);if(armed&&!P.tracks.some(t=>t.id===armed))armed=P.tracks[0]?.id||null;laneSel=null;if(aed){aed.sel=[]}changed();if(aed&&aedTrack()){aedBar();drawAed()}if(roll){roll.sel.clear();roll.track()?drawRoll():closeRoll()}}
+function undo(){const s=undoStack.pop();if(!s)return status('Rien à annuler.');redoStack.push(JSON.stringify(P));P=JSON.parse(s);if(armed&&!P.tracks.some(t=>t.id===armed))armed=P.tracks[0]?.id||null;laneSel=null;if(aed){aed.sel=[]}changed();if(aed&&aedTrack()){aedBar();drawAed()}if(roll){roll.sel.clear();roll.track()?drawRoll():closeRoll()}}
 const track=id=>id==='bench'?bench:P.tracks.find(t=>t.id===id), folder=id=>P.folders.find(f=>f.id===id);
 function category(n){n=n.toLowerCase();const c=[[/bass|basse/,'Basses'],[/piano|rhodes|orgue|organ|clavier|synth|key/,'Claviers'],[/guit|ukul/,'Guitares'],[/violon|violin|cello|violoncelle|cordes|string|harpe/,'Cordes'],[/fl[uû]|sax|trompet|clarinet|hautbois|trombone|vent|brass/,'Vents'],[/drum|batterie|perc|kick|snare|caisse/,'Percussions'],[/voix|voc|chant/,'Voix']].find(x=>x[0].test(n));return c?c[1]:'Autres'}
 function autoFolder(name){let f=P.folders.find(f=>f.parent==='root'&&f.name===name);if(!f){f={id:uid(),name,parent:'root'};P.folders.push(f)}return f.id}
@@ -7718,7 +7718,7 @@ const fams=()=>famList||(famList=[{name:'Chromatique',all:'0123456789AB'},{name:
 const codeOf=(f,min,r)=>f*24+(min?12:0)+r, famOf=c=>fams()[Math.floor(c/24)]||fams()[0], minOf=c=>Math.floor(c/12)%2===1, rootOf=c=>c%12;
 const codeName=c=>{const f=famOf(c);return f.all&&f.name==='Chromatique'?'Chromatique':ROOT_NAMES[rootOf(c)]+' '+f.name.toLowerCase()+(f.all?'':minOf(c)?' mineur':' majeur')};
 const allowed=c=>{const f=famOf(c),s=f.all||(minOf(c)?f.min:f.maj);return new Set([...s].map(x=>(parseInt(x,12)+rootOf(c))%12))};
-const newTune=()=>({on:true,mode:'simple',amt:100,gain:0,code:0,speed:30,hum:30,flex:0,formant:0,vib:100,vibAdd:0,vibHz:5.5,trans:60,smooth:60,gliss:0,notes:[],gains:[],zones:[],curves:[]});
+const newTune=()=>({on:true,mode:'simple',amt:100,gain:0,code:0,speed:30,hum:30,flex:0,formant:0,vib:100,vibAdd:0,vibHz:5.5,trans:60,smooth:60,gliss:0,notes:[],gains:[],zones:[],curves:[],points:[]});
 const tuneLines=o=>{const d=(k,label,min,max,base,show,step)=>({k,label,min,max,base,show,log:false,step});
  return[d('at:amt','Autotune · intensité',0,100,o.tune.amt,pct,1),{...d('at:scale','Autotune · gamme',0,fams().length*24-1,o.tune.code,codeName,1),curve:true},d('at:gain','Autotune · gain',-24,12,o.tune.gain,gainText,.5)]};
 function tuneAt(t,q){const u=t.tune,a=t.auto,v=(k,d)=>a?.on&&a.lines[k]?.length?lineAt(a,k,q,d):d;return{amt:v('at:amt',u.amt),gain:v('at:gain',u.gain),code:v('at:scale',u.code)}}
@@ -7796,8 +7796,11 @@ function tunePlan(t,c,pd){const{f0,hop,notes}=pd,u=t.tune,f=stretchOf(c),n=f0.le
  /* lissage des zones choisies : la hauteur obtenue est moyennée */
  const calm=zones.filter(z=>z.k==='smooth');
  if(calm.length){const raw=Float32Array.from(f0,(v,i)=>v?midiOf(v)+shift[i]:0);for(let i=0;i<n;i++){if(!f0[i])continue;const sec=i*hop,z=calm.find(z=>sec>=z.s&&sec<z.e);if(!z)continue;let sum=0,k=0;for(const d of[-1,1])for(let j=i+(d>0?0:-1);Math.abs(j-i)<=14&&f0[j]&&Math.abs(raw[j]-raw[i])<1.6;j+=d){sum+=raw[j];k++}const by=(sum/k-raw[i])*z.v/100;shift[i]+=by;base[i]+=by}}
+ /* les points posés à la main viennent en dernier */
+ const pre=Float32Array.from(f0,(v,i)=>v?midiOf(v)+shift[i]:0),pins=mine(u.points).map(p=>({x:local(p.x),d:p.d})).sort((a,b)=>a.x-b.x);
+ if(pins.length)for(let i=0;i<n;i++){const by=pinOffset(pins,i*hop);if(by){shift[i]+=by;base[i]+=by}}
  for(let i=0;i<n;i++)out[i]=f0[i]?midiOf(f0[i])+shift[i]:0;
- return{shift,base,gain,out,notes,formant:u.formant||0}}
+ return{shift,base,gain,out,pre,notes,formant:u.formant||0}}
 /* TD-PSOLA : on redistribue les périodes de la voix, sans toucher à sa couleur */
 function resynth(chs,mono,sr,pd,plan){const{f0,hop}=pd,N=mono.length,H=hop*sr,out=chs.map(()=>new Float32Array(N)),ws=new Float32Array(N),frame=i=>Math.max(0,Math.min(f0.length-1,Math.round(i/H)));
  const zones=[];for(let k=0,a=-1;k<=f0.length;k++){if(k<f0.length&&f0[k]){if(a<0)a=k}else if(a>=0){if(k-a>=3)zones.push([Math.max(0,Math.round((a-.5)*H)),Math.min(N,Math.round((k-.5)*H))]);a=-1}}
@@ -7960,23 +7963,23 @@ function noteEvents(c,wrap){const local=e=>{const r=c.getBoundingClientRect();re
    ['cut','Couper à la barre de lecture',act(t=>{putNote(t,b.asset,b.s,v,b.n);putNote(t,b.asset,v,b.e,b.n)}),null,!inside_],
    reach&&['stretch','Allonger jusqu’à la barre de lecture',act(t=>putNote(t,b.asset,Math.min(b.s,v),Math.max(b.e,v),b.n))],
    ['up','Monter d’un demi-ton',act(t=>setNote(t,b,b.n+1))],['down','Descendre d’un demi-ton',act(t=>setNote(t,b,b.n-1))],['undo','Revenir à la correction automatique',act(t=>setNote(t,b,null)),null,!b.edited]])};
- c.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();if(tnTool!=='notes')return curveMenuAt(c,wrap,e);const b=hit(e);if(b)menu(b,e.clientX,e.clientY)};
+ c.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const dot=pinHit(curvePoint(c,wrap,e));if(dot)return pinMenu(dot.id,e.clientX,e.clientY);if(tnTool!=='notes')return curveMenuAt(c,wrap,e);const b=hit(e);if(b)menu(b,e.clientX,e.clientY)};
  /* la molette monte et descend d'octave en octave, le défilement de côté reste le même */
  c.addEventListener('wheel',e=>{e.preventDefault();if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){wrap.scrollLeft+=e.deltaX;return}
   noteView.acc+=e.deltaY*(e.deltaMode===1?16:1);const step=Math.trunc(noteView.acc/24);if(step){noteView.acc-=step*24;noteView.shift-=step;drawAed()}},{passive:false});
  c.onpointermove=e=>{if(noteView.drag||e.pointerType!=='mouse')return;if(tnTool!=='notes')return void(c.style.cursor='crosshair');const b=hit(e);c.style.cursor=!b?'grab':edge(e,b)?'ew-resize':'ns-resize'};
  const hover=c.onpointermove;c.hover=hover;
- c.onpointerdown=e=>{const t=aedTrack();if(e.button!==0||!t)return;if(tnTool!=='notes'&&viewOf(t).eye)return pitchDown(e,c,wrap);e.preventDefault();e.stopPropagation();c.setPointerCapture(e.pointerId);const b=hit(e),x0=e.clientX,y0=e.clientY;let moved=false,lp=0;
+ c.onpointerdown=e=>{const t=aedTrack();if(e.button!==0||!t)return;const dot=viewOf(t).eye&&t.tune.on&&pinHit(curvePoint(c,wrap,e),e.pointerType==='touch');if(dot)return pinDown(e,c,wrap,dot);if(tnTool!=='notes'&&viewOf(t).eye)return pitchDown(e,c,wrap);e.preventDefault();e.stopPropagation();c.setPointerCapture(e.pointerId);const b=hit(e),x0=e.clientX,y0=e.clientY;let moved=false,lp=0;
   const done=()=>{clearTimeout(lp);c.onpointermove=hover;c.onpointerup=c.onpointercancel=null;noteView.drag=null};
   if(!b){/* dans le vide : glisser fait défiler, toucher place la barre de lecture */
    const sl=wrap.scrollLeft,sh=noteView.shift,rh=c.clientHeight/(noteView.hi-noteView.lo+1),x=local(e).x;
    c.onpointermove=ev=>{if(!moved&&Math.hypot(ev.clientX-x0,ev.clientY-y0)<5)return;moved=true;noteView.shift=sh+Math.round((ev.clientY-y0)/rh);wrap.scrollLeft=sl-(ev.clientX-x0);drawAed()};
-   c.onpointerup=()=>{done();if(!moved&&!tr?.rec){seek(Math.max(0,x/aed.p));drawAed()}};c.onpointercancel=done;return}
+   c.onpointerup=ev=>{done();if(!moved&&!addPin(c,wrap,ev)&&!tr?.rec){seek(Math.max(0,x/aed.p));drawAed()}};c.onpointercancel=done;return}
   const side=edge(e,b),toSrc=px=>b.off+(px/aed.p-b.start)*spq()/b.f;noteView.drag={asset:b.asset,from:b.s,s:b.s,e:b.e,n:b.n};
   if(e.pointerType==='touch')lp=setTimeout(()=>{if(!moved){done();menu(b,x0,y0)}},480);
   c.onpointermove=ev=>{if(!moved&&Math.hypot(ev.clientX-x0,ev.clientY-y0)<5)return;moved=true;const d=noteView.drag;
    if(side==='s')d.s=Math.max(b.off,Math.min(b.e-.05,toSrc(local(ev).x)));else if(side==='e')d.e=Math.min(b.end,Math.max(b.s+.05,toSrc(local(ev).x)));else d.n=b.n+Math.round((y0-ev.clientY)/b.rh);drawAed()};
-  c.onpointerup=()=>{const d=noteView.drag;done();if(moved&&(d.n!==b.n||d.s!==b.s||d.e!==b.e)){keepUndo(t.id);if(b.edited)setNote(t,b,null);putNote(t,b.asset,d.s,d.e,d.n);retune()}drawAed()};c.onpointercancel=()=>{done();drawAed()}}}
+  c.onpointerup=ev=>{const d=noteView.drag;done();if(!moved)addPin(c,wrap,ev);if(moved&&(d.n!==b.n||d.s!==b.s||d.e!==b.e)){keepUndo(t.id);if(b.edited)setNote(t,b,null);putNote(t,b.asset,d.s,d.e,d.n);retune()}drawAed()};c.onpointercancel=()=>{done();drawAed()}}}
 
 /* les réglages de correction : mêmes boutons en simple et en avancé */
 const TUNE_KNOBS=[['speed','Return speed',0,400,30,1,v=>v+' ms','Vitesse à laquelle la voix rejoint la note. 0 ms : effet Auto-Tune robot'],
@@ -8055,10 +8058,10 @@ let tnTool='notes';
 const TOOLS={notes:'Notes',draw:'Dessiner',smooth:'Lisser',vib:'Vibrato',trans:'Transition'};
 const ZONES={smooth:{color:'#2aa4ff',base:80,min:0,max:100,step:5,show:v=>'Lisser '+v+' %'},vib:{color:'#c56bff',base:30,min:0,max:200,step:5,show:v=>'Vibrato '+v+' %'},trans:{color:'#00c978',base:150,min:0,max:400,step:10,show:v=>'Transition '+v+' ms'}};
 const TOOL_TIP={notes:'Glisse une note pour la changer',draw:'Trace la hauteur voulue ; touche un trait pour le retirer',smooth:'Glisse sur un passage pour enlever les irrégularités',vib:'Glisse sur un passage pour garder ou atténuer le vibrato',trans:'Glisse sur un changement de note pour régler sa transition'};
-const curveEdits=u=>(u.curves?.length||0)+(u.zones?.length||0)+(u.notes?.length||0)+(u.gains?.length||0);
+const curveEdits=u=>(u.curves?.length||0)+(u.zones?.length||0)+(u.notes?.length||0)+(u.gains?.length||0)+(u.points?.length||0);
 function toolBar(t){const bar=el('div',{className:'tn tn-tools'},...Object.entries(TOOLS).map(([k,n])=>{const b=el('button',{textContent:n,title:TOOL_TIP[k],onclick:()=>{b.blur();tnTool=k;delete aedEl.dataset.sig;drawAed()}});b.setAttribute('aria-pressed',tnTool===k);return b}),
-  el('button',{className:'tn-reset',textContent:'Courbe d’origine',title:'Retire toutes les retouches à la main (annulable)',disabled:!curveEdits(t.tune),onclick:()=>{keepUndo(t.id);const u=track(t.id).tune;u.notes=[];u.gains=[];u.zones=[];u.curves=[];retune();drawAed()}}),
-  el('small',{textContent:TOOL_TIP[tnTool]+' · blanc : ta voix · vert : après correction'}));return bar}
+  el('button',{className:'tn-reset',textContent:'Courbe d’origine',title:'Retire toutes les retouches à la main (annulable)',disabled:!curveEdits(t.tune),onclick:()=>{keepUndo(t.id);const u=track(t.id).tune;u.notes=[];u.gains=[];u.zones=[];u.curves=[];u.points=[];retune();drawAed()}}),
+  el('small',{textContent:TOOL_TIP[tnTool]+' · touche la ligne verte pour poser un point, puis tire-le · blanc : ta voix · vert : après correction'}));return bar}
 /* un nouveau trait ou une nouvelle zone rogne ce qu'il recouvre */
 function addStroke(u,a,pts){const s=pts[0][0],e=pts[pts.length-1][0];u.curves=(u.curves||[]).flatMap(c=>{if(c.a!==a)return[c];return[c.pts.filter(p=>p[0]<s),c.pts.filter(p=>p[0]>e)].filter(l=>l.length>1).map((l,i)=>({id:i?uid():c.id,a,pts:l}))});u.curves.push({id:uid(),a,pts})}
 function addZone(u,z){u.zones=(u.zones||[]).flatMap(x=>x.a!==z.a||x.k!==z.k||x.e<=z.s||x.s>=z.e?[x]:[x.s<z.s-.03&&{...x,e:z.s},x.e>z.e+.03&&{...x,id:uid(),s:z.e}].filter(Boolean));u.zones.push(z)}
@@ -8079,7 +8082,7 @@ function pitchDown(e,c,wrap){const t=aedTrack(),p=curvePoint(c,wrap,e),k=noteVie
  if(e.pointerType==='touch'&&hit)lp=setTimeout(()=>{if(!moved){done();openHit(hit,x0,y0)}},480);
  c.onpointermove=ev=>{if(!moved&&Math.hypot(ev.clientX-x0,ev.clientY-y0)<5)return;moved=true;const n=curvePoint(c,wrap,ev),x=srcTime(k,n.q);noteView.draft=d;
   if(tnTool==='draw'){/* en revenant en arrière, on redessine */d.pts=d.pts.filter(q=>q[0]<x-.008);d.pts.push([x,Math.round(n.m*100)/100])}else{d.s=Math.min(d.pts[0][0],x);d.e=Math.max(d.pts[0][0],x)}drawAed()};
- c.onpointerup=()=>{done();if(!moved){if(hit)openHit(hit,x0,y0);else if(!tr?.rec)seek(p.q);return drawAed()}
+ c.onpointerup=()=>{done();if(!moved){if(addPin(c,wrap,e))return;if(hit)openHit(hit,x0,y0);else if(!tr?.rec)seek(p.q);return drawAed()}
   if(d.k==='draw'){if(d.pts.length>1){keepUndo(t.id);addStroke(track(t.id).tune,d.a,d.pts)}}else if(d.e-d.s>.04){keepUndo(t.id);const u=track(t.id).tune;addZone(u,{id:uid(),a:d.a,k:d.k,s:d.s,e:d.e,v:ZONES[d.k].base,sm:60})}retune();delete aedEl.dataset.sig;drawAed()};
  c.onpointercancel=()=>{done();drawAed()}}
 /* zones, traits et courbe corrigée, par-dessus les notes */
@@ -8088,8 +8091,33 @@ function drawCurves(t,list,g,X,Y,h){const u=t.tune,d=noteView.draft,xOf=(k,v)=>X
   for(const z of[...(u.zones||[]),...(d&&d.k!=='draw'?[{...d,v:ZONES[d.k].base}]:[])]){if(z.a!==k.asset)continue;const a=Math.max(k.off,z.s),b=Math.min(k.end,z.e);if(b<=a)continue;const def=ZONES[z.k],x=xOf(k,a),w=xOf(k,b)-x,row={smooth:0,vib:1,trans:2}[z.k];
    g.fillStyle=def.color;g.globalAlpha=tnTool===z.k?.22:.1;g.fillRect(x,0,w,h);g.globalAlpha=1;g.fillRect(x,row*12+1,w,11);g.save();g.beginPath();g.rect(x,row*12+1,w,11);g.clip();g.fillStyle='#000';g.font='700 9px Sora,system-ui,sans-serif';g.fillText(def.show(z.v),x+3,row*12+10);g.restore()}
   for(const c of[...(u.curves||[]),...(d&&d.k==='draw'?[d]:[])]){if(c.a!==k.asset||c.pts.length<2)continue;g.strokeStyle='#ffd34d';g.lineWidth=2.5;g.setLineDash([5,3]);g.beginPath();let pen=false;for(const[v,m]of c.pts){if(v<k.off||v>k.end){pen=false;continue}const x=xOf(k,v),y=Y(m);pen?g.lineTo(x,y):g.moveTo(x,y);pen=true}g.stroke();g.setLineDash([])}}
- if(!u.on)return;g.strokeStyle='#3dffa2';g.lineWidth=1.8;
- for(const[k,pd]of list){const plan=planOf(t,k,pd),f=stretchOf(k),off=k.off||0;g.beginPath();let pen=false;for(let i=0;i<plan.out.length;i++){if(!plan.out[i]){pen=false;continue}const x=X(k.start+i*pd.hop/spq()),y=Y(plan.out[i]);pen?g.lineTo(x,y):g.moveTo(x,y);pen=true}g.stroke()}}
+ noteView.dots=[];noteView.lines={};if(!u.on)return;g.strokeStyle='#3dffa2';g.lineWidth=1.8;
+ for(const[k,pd]of list){const plan=planOf(t,k,pd),f=stretchOf(k),off=k.off||0;g.beginPath();let pen=false;for(let i=0;i<plan.out.length;i++){if(!plan.out[i]){pen=false;continue}const x=X(k.start+i*pd.hop/spq()),y=Y(plan.out[i]);pen?g.lineTo(x,y):g.moveTo(x,y);pen=true}g.stroke();
+  noteView.lines[k.asset+'|'+k.start]={out:plan.out,pre:plan.pre,hop:pd.hop};
+  for(const p of u.points||[]){if(p.a!==k.asset)continue;const v=(p.x-off)*f,i=Math.round(v/pd.hop);if(v<0||!plan.out[i])continue;const q=k.start+v/spq(),px=X(q),py=Y(plan.pre[i]+p.d);g.beginPath();g.arc(px,py,5,0,7);g.fillStyle='#fff';g.fill();g.lineWidth=2;g.strokeStyle='#3dffa2';g.stroke();noteView.dots.push({id:p.id,px,py,q})}
+  g.strokeStyle='#3dffa2';g.lineWidth=1.8}}
+
+/* ---------- points posés sur la ligne verte : on les tire, la courbe suit en douceur ---------- */
+const PIN_REACH=.2,PIN_LINK=.6;
+function pinOffset(pins,x){const fade=r=>r>=1?0:(1+Math.cos(Math.PI*Math.max(0,r)))/2;let i=0;while(i<pins.length&&pins[i].x<=x)i++;const a=pins[i-1],b=pins[i];
+ if(a&&b&&b.x-a.x<=PIN_LINK){const r=(x-a.x)/(b.x-a.x||1);return a.d+(b.d-a.d)*(1-Math.cos(Math.PI*r))/2}
+ return(a?a.d*fade((x-a.x)/PIN_REACH):0)+(b?b.d*fade((b.x-x)/PIN_REACH):0)}
+/* la courbe verte d'un clip à l'instant q du morceau : avec les points, et sans eux */
+function lineInfo(q){const k=noteView.clips.find(k=>q>=k.q0&&q<k.q1),l=k&&noteView.lines?.[k.asset+'|'+k.q0];if(!l)return null;const i=Math.round((q-k.q0)*spq()/l.hop);return l.out[i]?{k,out:l.out[i],pre:l.pre[i]}:null}
+const pinHit=(p,touch)=>(noteView.dots||[]).find(d=>Math.hypot(d.px-p.x,d.py-p.y)<(touch?16:9));
+function addPin(c,wrap,e){const t=aedTrack(),p=curvePoint(c,wrap,e),l=lineInfo(p.q);if(!t?.tune.on||!viewOf(t).eye||!l||Math.abs(l.out-p.m)*p.rh>(e.pointerType==='touch'?14:8))return false;
+ keepUndo(t.id);const u=track(t.id).tune;(u.points=u.points||[]).push({id:uid(),a:l.k.asset,x:srcTime(l.k,p.q),d:Math.round((l.out-l.pre)*100)/100});retune();delete aedEl.dataset.sig;drawAed();return true}
+function removePins(id){const t=aedTrack();if(!t)return;keepUndo(t.id);const u=track(t.id).tune;u.points=id?u.points.filter(p=>p.id!==id):[];retune();delete aedEl.dataset.sig;drawAed()}
+const pinMenu=(id,x,y)=>showMenu(x,y,[['trash','Retirer ce point',()=>removePins(id)],['undo','Retirer tous les points',()=>removePins()]]);
+function pinDown(e,c,wrap,dot){const t=aedTrack();e.preventDefault();e.stopPropagation();c.setPointerCapture(e.pointerId);const x0=e.clientX,y0=e.clientY;let moved=false,lp=0;
+ const done=()=>{clearTimeout(lp);c.onpointermove=c.hover;c.onpointerup=c.onpointercancel=null};
+ if(e.pointerType==='touch')lp=setTimeout(()=>{if(!moved){done();pinMenu(dot.id,x0,y0)}},480);
+ c.onpointermove=ev=>{if(!moved){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4)return;moved=true;clearTimeout(lp);keepUndo(t.id)}
+  const p=curvePoint(c,wrap,ev),pin=track(t.id).tune.points.find(q=>q.id===dot.id);if(!pin)return;
+  /* le point ne quitte pas la voix : entre deux mots, il garde sa dernière place */
+  const l=lineInfo(p.q),at=l&&l.k.asset===pin.a?l:lineInfo(dot.q);if(!at)return;if(at===l){pin.x=srcTime(l.k,p.q);dot.q=p.q}
+  pin.d=Math.round(Math.max(-12,Math.min(12,p.m-at.pre))*100)/100;drawAed()};
+ c.onpointerup=()=>{done();if(moved){retune();delete aedEl.dataset.sig}drawAed()};c.onpointercancel=c.onpointerup}
 
 /* ---------- la barre du fond MIDI : choisir la piste, automatiser, œil et octave affichée ---------- */
 function importMidiRef(t){const input=el('input',{type:'file',accept:'.mid,.midi,audio/midi'});input.onchange=async()=>{const f=input.files[0];if(!f)return;let m;
