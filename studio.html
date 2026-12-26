@@ -690,13 +690,17 @@ body:not(.phone) :has(>#bar){container-type:inline-size}
 .tn-modes{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap}.tn-modes label{display:flex;align-items:center;gap:7px;font-size:12px}
 .tn-modes .seg{display:flex;gap:2px}.tn-modes .seg button{min-width:110px;border-radius:0;height:34px}.tn-modes .seg button:first-child{border-radius:17px 0 0 17px}.tn-modes .seg button:last-child{border-radius:0 17px 17px 0}
 .tn-modes .seg button[aria-pressed=true]{background:#4b3fa0;border-color:#6d5ed6;color:#fff}
-.tn-table{display:flex;align-items:stretch;gap:8px;background:#15131f;border:1px solid var(--line);border-radius:12px;padding:8px}
-.tn-rows{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.tn-row{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
-.tn-row button{flex:none;min-height:30px;padding:0 10px;font-size:12px;white-space:nowrap}.tn-notes_ button{flex:1 0 auto;min-width:36px;padding:0 4px}
-.tn-table button[aria-pressed=true]{background:#fff;border-color:#fff;color:#000}
-.tn-mm{display:flex;flex-direction:column;gap:6px;flex:none}.tn-mm button{min-height:30px;font-size:12px}
-.tn-find{flex:none;max-width:110px;white-space:normal;font-size:12px}
+.tn-table{display:flex;flex-direction:column;gap:8px;background:#15131f;border:1px solid var(--line);border-radius:12px;padding:10px}
+.tn-part{display:flex;gap:10px;align-items:flex-start}.tn-part h4{flex:none;width:48px;margin:0;padding-top:8px;font:600 11px var(--disp);opacity:.55}.tn-part>div{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:4px}
+.tn-table button,.tn-table select{min-height:30px;font-size:12px}.tn-table button{padding:0 10px}
+.tn-part>div>.tn-notes_{flex:1;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}.tn-table .tn-notes_ button{padding:2px;min-height:34px;white-space:normal;line-height:1.1;font-size:11px}.tn-table .tn-notes_ button.out{opacity:.35}
+.tn-part>div>.tn-mm{display:flex;gap:0}.tn-table .tn-mm button{min-width:96px;flex:0 1 auto;border-radius:0}.tn-table .tn-mm button:first-child{border-radius:15px 0 0 15px}.tn-table .tn-mm button:last-child{border-radius:0 15px 15px 0}
+.tn-more{background:#000;color:#fff;border:1px solid var(--edge);border-radius:8px;padding:0 8px;font:inherit;max-width:100%}.tn-more.on{background:#fff;color:#000;border-color:#fff}
+.tn-table button[aria-pressed=true]{background:#fff;border-color:#fff;color:#000;opacity:1}
+.tn-side{display:flex;align-items:center;flex-wrap:wrap;gap:6px;border-top:1px solid var(--edge);padding-top:8px}.tn-side b{flex:1;min-width:140px;font-size:13px}
+.tn-top{container-type:inline-size}
+@container (max-width:640px){.tn-part>div>.tn-mm{width:100%}.tn-table .tn-mm button{flex:1 1 auto;min-width:0;padding:0 5px}.tn-part{flex-direction:column;gap:4px}.tn-part h4{width:auto;padding:0}.tn-part>div{width:100%}.tn-part>div>.tn-notes_{flex:none;width:100%;grid-template-columns:repeat(6,minmax(0,1fr))}.tn-side b{flex-basis:100%}.tn-side button{flex:1}}
+@container (max-width:330px){.tn-part>div>.tn-notes_{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tn-track{display:flex;align-items:center;gap:8px;padding:8px 12px;background:color-mix(in srgb,var(--c) 55%,#000);border-top:2px solid var(--c);flex-wrap:wrap}
 .tn-track select{max-width:220px;min-height:30px;background:#000;color:#fff;border:1px solid var(--c);border-radius:8px;padding:0 8px;font:inherit}
 .tn-track .autob{height:28px}.tn-line{min-height:26px;font-size:11px;padding:0 10px}.tn-line[aria-pressed=true]{background:#ffd34d;border-color:#ffd34d;color:#000}
@@ -706,13 +710,16 @@ body:not(.phone) :has(>#bar){container-type:inline-size}
 .tn-foot{display:flex;align-items:center;justify-content:center;gap:34px;padding:14px 12px 20px;flex-wrap:wrap}
 .tn-knob .rot{flex-direction:column;gap:6px;align-items:center}.tn-knob .dial{width:76px;height:76px}.tn-knob .rot>span{font-size:13px}.tn-knob output{font-size:13px;font-weight:700}
 .tn-slide{display:flex;flex-direction:column;gap:8px;align-items:center;font-size:12px;width:230px}.tn-slide input{width:100%}
-.phone .tn-table{flex-wrap:wrap}.phone .tn-rows{flex-basis:100%}.phone .tn-mm{flex-direction:row;flex:1}.phone .tn-mm button{flex:1}.phone .tn-hint{display:none}.phone .tn-pitch{height:210px}
+.phone .tn-hint{display:none}.phone .tn-pitch{height:210px}
 .pfx-at{flex:none;min-height:0;height:21px;padding:0 5px;font:700 10.5px var(--disp)}.pfx-at[aria-pressed=true]{background:#fff;border-color:#fff;color:#000}
 #sheet>.pfx .pfx-at{min-height:38px;height:38px;min-width:48px;font-size:14px}
 #mbmenu button:disabled{opacity:.4}
-.io h3{margin:10px 0 2px;font-size:13px}.io h3:first-child{margin-top:0}
-.io .io-row{display:flex;flex-direction:row;text-align:left;align-items:center;gap:8px;min-height:30px;font-size:13px}.io .io-row input{width:18px;height:18px;flex:none;margin:0}.io-row span{flex:1;min-width:0}.io-row em{font-size:10px;font-style:normal;background:#2a2647;border-radius:6px;padding:2px 6px}.io-sub{display:flex;gap:18px;padding-left:28px}
-.io .io-track{flex-direction:row;text-align:left}.io-out,.io-track{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.io-out input{width:110px;flex:none}.io-out select{flex:1;min-width:110px}.io-track span{flex:1;min-width:0;font-size:13px}
+.io h3{margin:14px 0 2px;font-size:13px}.io h3:first-child{margin-top:0}
+dialog .col.io label.io-row:not(.f){display:flex;flex-direction:row;align-items:center;gap:10px;min-height:30px;font-size:13px;text-align:left}
+dialog .col.io label.io-row input{width:18px;height:18px;min-height:0;flex:none;margin:0}.io-row span{flex:1;min-width:0}.io-row em{font-size:10px;font-style:normal;background:#2a2647;border-radius:6px;padding:2px 6px}.io-sub{display:flex;gap:18px;padding-left:28px}
+.io-out{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;border:1px solid var(--edge);border-radius:10px;padding:8px}.io-out input{min-width:0}.io-out select{grid-column:1/-1;width:100%}
+.io-list{display:flex;flex-direction:column;max-height:250px;overflow-y:auto}.io-track{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--edge);flex:none}.io-track span{flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.io-track select{flex:none;width:52%}
+.io input[type=search]{min-height:34px;width:100%;background:#000;color:#fff;border:1px solid var(--edge);border-radius:8px;padding:0 10px;font:inherit;flex:none}
 .io select{min-height:32px;max-width:100%;background:#000;color:#fff;border:1px solid var(--edge);border-radius:8px;padding:0 6px;font:inherit}
 .qr{align-self:center;width:min(240px,70vw);background:#fff;border-radius:12px;line-height:0}.qr svg{width:100%;height:auto}
 #micpage{position:fixed;inset:0;z-index:100;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;text-align:center}
@@ -7585,7 +7592,7 @@ function toggleCount(){const on=!countOn();try{localStorage.setItem('studio-coun
 const countBox=el('div',{id:'count',hidden:true});document.body.append(countBox);
 function showCount(){const left=tr&&tr.counting?tr.t0-ac.currentTime:0;countBox.hidden=left<=.02;if(left>.02){const n=String(Math.max(1,Math.ceil(left-.02)));if(countBox.textContent!==n)countBox.textContent=n}}
 const COUNT_S=3;
-const recMenu=(x,y)=>showMenu(x,y,[['metro',(countOn()?'✓ ':'')+'Décompte de 3 s avant l’enregistrement',toggleCount],['mic','Utiliser mon téléphone comme micro…',phoneDialog],['gear','Entrées et sorties son…',()=>ioDialog()]]);
+const recMenu=(x,y)=>showMenu(x,y,[['metro',(countOn()?'✓ ':'')+'Décompte de 3 s avant l’enregistrement',toggleCount],!onPhone()&&['mic','Utiliser mon téléphone comme micro…',phoneDialog],['gear','Entrées et sorties son…',()=>ioDialog()]]);
 
 /* ---------- égaliseur : le spectre du son sous la barre de lecture ---------- */
 const SPEC_N=4096;
@@ -7697,18 +7704,43 @@ function setTune(t,key,v,first){const k=key==='code'?'at:scale':'at:'+key;if(!mo
 const tuneHeld={on:false};
 addEventListener('pointerdown',e=>{if(e.target.closest?.('#aed .tn'))tuneHeld.on=true},true);
 for(const ev of['pointerup','pointercancel'])addEventListener(ev,()=>{if(tuneHeld.on){tuneHeld.on=false;setTimeout(()=>aed?.tune&&drawAed(),0)}},true);
-function scaleTable(t,code){const f=Math.floor(code/24),r=rootOf(code),min=minOf(code),fam=famOf(code),pick=(nf,nm,nr)=>{setTune(t,'code',codeOf(nf,nm,nr),true);drawAed()};
- const chip=(text,on,fn,off)=>{const b=el('button',{textContent:text,onclick:()=>{b.blur();fn()},disabled:!!off});b.setAttribute('aria-pressed',on);return b};
- return el('div',{className:'tn-table'},
-  el('div',{className:'tn-rows'},el('div',{className:'tn-row tn-fams'},...fams().map((x,i)=>chip(x.name,i===f,()=>pick(i,min,r)))),
-   el('div',{className:'tn-row tn-notes_'},...ROOT_NAMES.map((n,i)=>chip(n,i===r,()=>pick(f,min,i))))),
-  el('div',{className:'tn-mm'},chip('Majeur',!fam.all&&!min,()=>pick(f,false,r),fam.all),chip('Mineur',!fam.all&&min,()=>pick(f,true,r),fam.all)),
-  el('button',{className:'tn-find',textContent:'Détecter la gamme',onclick:e=>{e.currentTarget.blur();detectTune(t.id)}}))}
-async function detectTune(id){const t=track(id);if(!t)return;if(!t.clips.length)return status('Enregistre ou importe d’abord du son.');status('Écoute de la voix…',true);const notes=[];
- for(const c of t.clips){const pd=await pitchOf(await rawSound(c)).p;for(const n of pd.notes)notes.push({k:Math.round(n.avg),s:c.start+n.s/spq(),d:(n.e-n.s)*4})}
- $('toast').hidden=true;if(notes.length<2)return status('Pas assez de notes chantées pour trouver la gamme.');
- const best=rankScales(notes).find(x=>['Majeur (ionien)','Mineur naturel (éolien)','Mineur harmonique'].includes(x.id));
- const code=codeOf(best.id==='Mineur harmonique'?4:1,best.id!=='Majeur (ionien)',best.r);setTune(track(id),'code',code,true);if(aed)drawAed();status('Gamme trouvée : '+codeName(code)+(best.miss?' ('+best.miss+' note'+(best.miss>1?'s':'')+' en dehors)':''))}
+const FULL_NAMES=['Do','Do♯ / Ré♭','Ré','Ré♯ / Mi♭','Mi','Fa','Fa♯ / Sol♭','Sol','Sol♯ / La♭','La','La♯ / Si♭','Si'];
+/* majeur ou mineur : choisi pour les gammes à deux formes, déduit de la tierce pour les modes */
+function quality(code){const f=famOf(code);if(!f.all)return minOf(code)?'min':'maj';if(f.name==='Chromatique')return'';const maj=f.all.includes('4'),min=f.all.includes('3');return maj===min?'':maj?'maj':'min'}
+/* les modes, rangés sous majeur ou mineur d'après leur tierce */
+const sideOf=x=>x.all.includes('4')&&(!x.all.includes('3')||x.name.startsWith('Lydien'))?'maj':'min';
+function scaleTable(t,code){const list=fams(),f=Math.floor(code/24),r=rootOf(code),fam=famOf(code),q=quality(code),set=allowed(code),side=q||'maj',pick=(nf,nm,nr)=>{setTune(t,'code',codeOf(nf,nm,nr),true);drawAed()};
+ const chip=(text,on,fn,cls)=>{const b=el('button',{textContent:text,className:cls||'',onclick:()=>{b.blur();fn()}});b.setAttribute('aria-pressed',on);return b};
+ const row=(title,...body)=>el('div',{className:'tn-part'},el('h4',{textContent:title}),el('div',null,...body));
+ const mm=(text,key)=>chip(text,q===key,()=>{if(q!==key)pick(fam.all?1:f,key==='min',r)});
+ /* les autres modes du côté choisi, dans un seul menu */
+ const others=el('select',{className:'tn-more',title:'Autres gammes'},el('option',{value:'',textContent:'Autres gammes…'}),
+  ...SCALES.slice(1).map(([label,names])=>{const found=names.map(([n])=>list.findIndex(x=>x.name===n)).filter(i=>i>5&&sideOf(list[i])===side);
+   return found.length?el('optgroup',{label:label.replace(/^(Système|Diatonique · système) /,'')},...found.map(i=>el('option',{value:i,textContent:list[i].name}))):null}).filter(Boolean));
+ others.value=f>5?String(f):'';others.classList.toggle('on',f>5);others.setAttribute('aria-label','Autres gammes');others.onchange=()=>{others.blur();if(others.value)pick(+others.value,side==='min',r)};
+ const chroma=f===0,mode=row('Mode',el('div',{className:'tn-mm'},mm('Mineur','min'),mm('Majeur','maj'),chip('Chromatique',chroma,()=>{if(!chroma)pick(0,false,r)})));
+ /* en chromatique les douze notes sont permises : ni tonique ni gamme à choisir */
+ return el('div',{className:'tn-table'},...[mode,
+  chroma?null:row('Note',el('div',{className:'tn-notes_'},...FULL_NAMES.map((n,i)=>chip(n,i===r,()=>pick(f,minOf(code),i),set.has(i)?'':'out')))),
+  chroma?null:row('Gamme',...list.slice(1,6).map((x,i)=>chip(x.name,i+1===f,()=>pick(i+1,side==='min',r))),others),
+  el('div',{className:'tn-side'},el('b',{textContent:chroma?'Les 12 notes sont permises':codeName(code)}),
+   el('button',{className:'tn-find',textContent:'Détecter la gamme',onclick:e=>{e.currentTarget.blur();detectTune(t.id)}}),
+   el('button',{className:'tn-ref',textContent:'Ajuster sur une piste…',onclick:e=>{e.currentTarget.blur();const at=e.currentTarget.getBoundingClientRect();refMenu(t.id,at.left,at.bottom+6)}}))].filter(Boolean))}
+/* la gamme d'un ensemble de notes : majeur ou mineur d'abord, un autre mode s'il explique mieux les notes */
+function bestCode(notes){const all=rankScales(notes),usual=all.find(x=>['Majeur (ionien)','Mineur naturel (éolien)','Mineur harmonique'].includes(x.id));
+ const best=usual.miss&&all.find(x=>x.miss<usual.miss&&!/Diminué|Par tons/.test(x.id))||usual;
+ const two={'Majeur (ionien)':[1,false],'Mineur naturel (éolien)':[1,true],'Mineur harmonique':[4,true],'Majeur harmonique':[4,false],'Mineur mélodique':[5,true],'Mixolydien ♭6':[5,false],'Pentatonique majeure':[2,false],'Pentatonique mineure':[2,true],'Blues':[3,true]}[best.id];
+ const[f,min]=two||[fams().findIndex(x=>x.name===best.id),false];return{code:codeOf(f,min,best.r),miss:best.miss}}
+async function trackNotes(t){if(t.type==='midi')return t.notes.map(n=>({k:n.k,s:n.s,d:n.d}));const notes=[];
+ for(const c of t.clips){const pd=await pitchOf(await rawSound(c)).p;for(const n of pd.notes)notes.push({k:Math.round(n.avg),s:c.start+n.s/spq(),d:(n.e-n.s)*4})}return notes}
+/* écoute la piste donnée et applique sa gamme à l'autotune de la piste id */
+async function applyScaleFrom(id,fromId){const src=track(fromId);if(!track(id)||!src)return;status('Écoute de « '+src.name+' »…',true);
+ let notes;try{notes=await trackNotes(src)}catch(e){console.warn(e);return status('Impossible de lire « '+src.name+' ».')}
+ $('toast').hidden=true;if(notes.length<2)return status('Pas assez de notes dans « '+src.name+' » pour trouver la gamme.');
+ const{code,miss}=bestCode(notes);setTune(track(id),'code',code,true);if(aed)drawAed();status('Gamme de « '+src.name+' » : '+codeName(code)+(miss?' ('+miss+' note'+(miss>1?'s':'')+' en dehors)':''))}
+function refMenu(id,x,y){const list=P.tracks.filter(k=>k.id!==id&&(k.type==='midi'?k.notes.length:k.clips.length));
+ showMenu(x,y,list.length?[el('small',{textContent:'Piste de référence'}),...list.map(k=>[k.type==='midi'?'note':'mic',k.name+' · '+(k.type==='midi'?'MIDI':'audio'),()=>applyScaleFrom(id,k.id)])]:[el('small',{textContent:'Aucune autre piste avec des notes ou du son.'})])}
+const detectTune=async id=>{const t=track(id);if(!t)return;if(!t.clips.length)return status('Enregistre ou importe d’abord du son.');return applyScaleFrom(id,id)};
 function buildTune(wrap){const t=aedTrack();aedEl.classList.add('tune');
  const top=el('div',{className:'tn tn-top'}),head=el('div',{className:'tn tn-track'}),lane=el('div',{className:'tn tn-lane'},el('canvas',{id:'tlane'})),notes=el('div',{className:'tn tn-pitch'},el('canvas',{id:'tnotes'})),foot=el('div',{className:'tn tn-foot'});
  wrap.before(top,head);wrap.after(lane,notes,foot);
@@ -7721,11 +7753,11 @@ function buildTune(wrap){const t=aedTrack();aedEl.classList.add('tune');
 function drawTune(){const t=aedTrack(),top=aedEl.querySelector('.tn-top');if(!t||!t.tune||!top)return;const u=t.tune,now=tuneAt(t,nowQ()),a=t.auto,auto=!!a?.on;
  if(auto&&!a.cur?.startsWith('at:'))a.cur='at:amt';
  const sig=JSON.stringify([t.id,t.name,u.on,u.mode,now,u.speed,auto,auto&&a.cur,P.tracks.filter(x=>x.type==='audio').map(x=>[x.id,x.name])]);
- if((sig!==aedEl.dataset.sig||aedEl._t!==t)&&!tuneHeld.on){aedEl.dataset.sig=sig;aedEl._t=t;const keep=top.querySelector('.tn-fams')?.scrollLeft||0;
+ if((sig!==aedEl.dataset.sig||aedEl._t!==t)&&!tuneHeld.on){aedEl.dataset.sig=sig;aedEl._t=t;
   const mode=(id,text)=>{const b=el('button',{textContent:text,onclick:()=>{u.mode=id;save();drawAed()}});b.setAttribute('aria-pressed',u.mode===id);return b};
   const sw=el('button',{className:'tog',title:'Activer ou couper l’autotune',onclick:()=>{keepUndo(t.id);track(t.id).tune.on=!u.on;save();renderRows();retune();drawAed()}});sw.setAttribute('role','switch');sw.setAttribute('aria-checked',u.on);sw.setAttribute('aria-label','Autotune');
   top.textContent='';top.append(el('div',{className:'tn-modes'},el('div',{className:'seg'},mode('simple','Simple'),mode('adv','Avancé')),el('label',null,sw,el('span',{textContent:u.on?'Activé':'Coupé'}))),scaleTable(t,now.code));
-  top.querySelector('.tn-fams').scrollLeft=keep;
+  
   const head=aedEl.querySelector('.tn-track'),list=el('select',{title:'Choisir la piste'},...P.tracks.filter(x=>x.type==='audio').map(x=>el('option',{value:x.id,textContent:x.name})));list.value=t.id;list.setAttribute('aria-label','Piste audio');list.onchange=()=>openTune(list.value);
   head.textContent='';head.append(list,curveButton(t,()=>{renderRows();drawAed()}),...(auto?tuneLines(t).map(d=>{const b=el('button',{className:'tn-line',textContent:{'at:amt':'Intensité','at:scale':'Gamme','at:gain':'Gain'}[d.k],onclick:()=>{a.cur=d.k;renderRows();drawAed()}});b.setAttribute('aria-pressed',a.cur===d.k);return b}):[el('span',{className:'tn-hint',textContent:'Courbe : pour changer les réglages au fil du morceau avec des clés'})]));
   const foot=aedEl.querySelector('.tn-foot'),amt=rotary({label:'Intensité de l’autotune',min:0,max:100,base:100,step:1,value:now.amt,show:pct,color:colorOf(t),set:(v,first)=>setTune(t,'amt',v,first)});
@@ -7791,10 +7823,17 @@ async function getMic(){const def=()=>navigator.mediaDevices.getUserMedia({audio
  for(const[stream,chs]of open){const src=ctx.createMediaStreamSource(stream);tracks.push(...stream.getAudioTracks());if(chs.includes('all'))src.connect(sum);else{const sp=ctx.createChannelSplitter(2);src.connect(sp);for(const c of chs)sp.connect(sum,c)}}
  const out=dest.stream,own=out.getTracks();out.getTracks=()=>[...tracks,...own];out.getAudioTracks=()=>tracks;return out}
 
-/* sortie principale, puis les sorties ajoutées : chacune a sa propre chaîne de mixage */
+/* sortie principale et sorties auxiliaires. Safari ne sait diriger qu'un lecteur audio, et seulement pendant un clic :
+   chaque sortie garde donc son lecteur, réarmé au prochain geste */
 let mainOut=null;
+const sinks=new Map(),sinkEl=key=>{let e=sinks.get(key);if(!e){e=new Audio();e.setAttribute('playsinline','');sinks.set(key,e)}return e};
+function setDev(key,dev){const e=sinkEl(key);if(!CANEL()||(e.sinkId||'')===(dev||''))return Promise.resolve();try{return e.setSinkId(dev||'')}catch(err){return Promise.reject(err)}}
+function unlockSinks(){if(!CANEL())return;if(io.out&&!CANSINK())setDev('main',io.out).catch(()=>{});for(const o of io.outs)if(o.dev)setDev(o.id,o.dev).catch(()=>{});for(const e of sinks.values())if(e.srcObject&&e.paused)e.play().catch(()=>{})}
+addEventListener('click',unlockSinks,true);addEventListener('pointerup',unlockSinks,true);
 function routeMain(){if(!ac||!mainOut)return;const d=ac.destination,max=d.maxChannelCount||2,p=io.pair*2;mainOut.disconnect();
- try{if(io.pair&&p+1<max){d.channelCount=max;d.channelInterpretation='discrete';const sp=ac.createChannelSplitter(2),m=ac.createChannelMerger(max);mainOut.connect(sp);sp.connect(m,0,p);sp.connect(m,1,p+1);m.connect(d)}else mainOut.connect(d)}catch(e){console.warn(e);mainOut.connect(d)}}
+ if(io.out&&!CANSINK()&&CANEL()){const dest=ac.createMediaStreamDestination(),e=sinkEl('main');mainOut.connect(dest);e.srcObject=dest.stream;e.play().catch(()=>{});return}
+ const e=sinks.get('main');if(e){e.pause();e.srcObject=null}
+ try{if(io.pair&&p+1<max){d.channelCount=max;d.channelInterpretation='discrete';const sp=ac.createChannelSplitter(2),m=ac.createChannelMerger(max);mainOut.connect(sp);sp.connect(m,0,p);sp.connect(m,1,p+1);m.connect(d)}else mainOut.connect(d)}catch(err){console.warn(err);mainOut.connect(d)}}
 function applySink(){if(ac&&CANSINK()&&(io.out||ac.sinkId))ac.setSinkId(io.out||'').catch(()=>status('Sortie choisie indisponible : sortie par défaut utilisée.'))}
 const buses=new Map();
 function dropBus(key){const b=buses.get(key);if(!b)return;b.el.pause();b.el.srcObject=null;buses.delete(key)}
@@ -7802,40 +7841,54 @@ function busFor(key){const o=key&&io.outs.find(o=>o.id===key);if(!o||!CANEL())re
  if(b&&b.ctx===ac&&b.sig===sig)return b;dropBus(key);
  const dest=ac.createMediaStreamDestination(),node=ac.createGain();
  if(o.ch==='stereo')node.connect(dest);else{node.channelCount=1;node.channelCountMode='explicit';const m=ac.createChannelMerger(2);node.connect(m,0,o.ch==='L'?0:1);m.connect(dest)}
- const c=chain(ac,node);c.rack.set(P.rack);const out=new Audio();out.srcObject=dest.stream;
- (o.dev?out.setSinkId(o.dev):Promise.resolve()).then(()=>out.play()).catch(()=>status('Sortie « '+o.name+' » indisponible.'));
+ const c=chain(ac,node);c.rack.set(P.rack);const out=sinkEl(key);out.srcObject=dest.stream;
+ setDev(key,o.dev).catch(()=>{});out.play().catch(()=>{});
  b={...c,ctx:ac,sig,el:out};buses.set(key,b);return b}
 function routingChanged(){saveIo();save();for(const k of[...buses.keys()])if(!io.outs.some(o=>o.id===k))dropBus(k);if(tr&&!tr.rec)seek(nowQ());else mix()}
+const onPhone=()=>isPhone()||/iPhone|iPod|Android.+Mobile/.test(navigator.userAgent);
+const auxName=()=>{for(let n=1;;n++){const name='Sortie auxiliaire'+(n>1?' '+n:'');if(!io.outs.some(o=>o.name===name))return name}};
+for(const o of io.outs){const m=/^Sortie (\d+)$/.exec(o.name);if(m)o.name='Sortie auxiliaire'+(m[1]>2?' '+(m[1]-1):'')}
 
-async function ioDialog(){const box=el('div',{className:'col io'});modal('Entrées et sorties son',[box]);
+async function ioDialog(){const box=el('div',{className:'col io'});modal('Entrées et sorties son',[box]);let query='';
  const say=text=>el('p',{className:'dim',textContent:text}),head=text=>el('h3',{textContent:text});
- const check=(label,on,fn,tag)=>{const c=el('input',{type:'checkbox',checked:on,onchange:()=>{fn(c.checked);saveIo();if(aed)aedBar();draw()}});return el('label',{className:'io-row'},c,el('span',{textContent:label}),tag?el('em',{textContent:tag}):null)};
+ const tick=(type,label,on,fn,tag)=>{const c=el('input',{type,name:type==='radio'?'io-mic':'',checked:on,onchange:()=>{fn(c.checked);saveIo();if(aed)aedBar();draw()}});return el('label',{className:'io-row'},c,el('span',{textContent:label}),tag?el('em',{textContent:tag}):null)};
  const select=(options,value,fn,label)=>{const s=el('select',null,...options.map(([v,t])=>el('option',{value:v,textContent:t})));s.value=value;if(s.selectedIndex<0)s.selectedIndex=0;s.setAttribute('aria-label',label);s.onchange=()=>fn(s.value);return s};
+ const refused=()=>status('Micro refusé. Autorise-le dans les réglages du site, puis réessaie.');
+ const allow=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(x=>x.stop())}catch(e){refused()}draw()};
+ const sinkFail=name=>()=>status('Impossible d’envoyer le son vers « '+name+' » : choisis-le dans le Centre de contrôle.');
  async function draw(){if(!box.isConnected&&box.dataset.drawn)return;let mics=[],outs=[];try{mics=await listMics();outs=await listDevices('audiooutput')}catch(e){}
-  const keep=box.parentElement?.scrollTop||0;box.textContent='';box.dataset.drawn=1;
+  const keep=box.parentElement?.scrollTop||0;box.textContent='';box.dataset.drawn=1;const named=mics.length&&mics[0].label,viaPhone=io.phone&&phone.ready;
   box.append(head('Entrée'));
-  if(!mics.length||!mics[0].label)box.append(say('Pour voir les micros branchés (USB, carte son, AirPods, Bluetooth…), autorise d’abord le micro.'),el('button',{className:'primary',textContent:'Autoriser le micro',onclick:async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(x=>x.stop());draw()}catch(e){box.append(say('Micro refusé ou indisponible ici.'))}}}));
-  else{box.append(check('Micro par défaut de l’appareil',!io.inputs.length&&!(io.phone&&phone.ready),()=>{io.inputs=[];io.phone=false}));
-   for(const d of mics){const mine=io.inputs.filter(i=>i.label===d.label),n=d.getCapabilities?.().channelCount?.max||1,set=(list)=>{io.inputs=[...io.inputs.filter(i=>i.label!==d.label),...list.map(ch=>({id:d.deviceId,label:d.label,ch}))];io.phone=false};
-    box.append(check(d.label,!!mine.length&&!(io.phone&&phone.ready),on=>set(on?['all']:[]),isBluetooth(d.label)?'Bluetooth':''));
-    if(n>=2)box.append(el('div',{className:'io-sub'},...[0,1].map(ch=>check('Piste '+(ch+1),mine.some(i=>i.ch===ch),on=>{const have=mine.map(i=>i.ch).filter(c=>c!=='all'&&c!==ch);set(on?[...have,ch]:have)}))))}}
-  box.append(phone.ready?check('Mon téléphone (connecté)',io.phone,on=>io.phone=on,'sans fil'):el('button',{textContent:'Utiliser mon téléphone comme micro…',onclick:phoneDialog}));
-  if(SAFARI)box.append(say('Sur iPhone, iPad et Safari, un seul micro peut fonctionner à la fois.'));
+  if(!named)box.append(say('Autorise le micro pour choisir entre celui de l’appareil, tes AirPods, un micro branché, etc.'),el('button',{className:'primary',textContent:'Autoriser le micro et voir la liste',onclick:allow}));
+  else{const one=SAFARI,type=one?'radio':'checkbox';if(one&&io.inputs.length>1){const first=io.inputs[0].label;io.inputs=io.inputs.filter(i=>i.label===first)}
+   box.append(tick(type,'Choisi par l’appareil',!io.inputs.length&&!viaPhone,()=>{io.inputs=[];io.phone=false}));
+   for(const d of mics){const mine=io.inputs.filter(i=>i.label===d.label),n=d.getCapabilities?.().channelCount?.max||1,set=list=>{io.inputs=[...(one?[]:io.inputs.filter(i=>i.label!==d.label)),...list.map(ch=>({id:d.deviceId,label:d.label,ch}))];io.phone=false};
+    box.append(tick(type,d.label,!!mine.length&&!viaPhone,on=>set(on?['all']:[]),isBluetooth(d.label)?'Bluetooth':''));
+    if(n>=2&&mine.length&&!viaPhone)box.append(el('div',{className:'io-sub'},...[0,1].map(ch=>tick('checkbox','Piste '+(ch+1),mine.some(i=>i.ch===ch),on=>{const have=mine.map(i=>i.ch).filter(c=>c!=='all'&&c!==ch);set(on?[...have,ch]:have.length?have:['all'])}))))}
+   if(one)box.append(say('Ici, un seul micro à la fois.'))}
+  if(!onPhone())box.append(phone.ready?tick(SAFARI?'radio':'checkbox','Mon téléphone (connecté)',io.phone,on=>io.phone=on,'sans fil'):el('button',{textContent:'Utiliser mon téléphone comme micro…',onclick:phoneDialog}));
+
   box.append(head('Sortie principale'));
-  const names=[['','Choisie par l’appareil'],...outs.map(d=>[d.deviceId,d.label+(isBluetooth(d.label)?' · Bluetooth':'')])];
-  if(!CANSINK()&&!CANEL()){box.append(say('Ce navigateur ne laisse pas un site choisir la sortie. Branche ou connecte ton casque, tes AirPods ou ton enceinte, puis choisis-le dans le Centre de contrôle. Pour choisir ici et ajouter des sorties, utilise Chrome ou Edge sur ordinateur.'));return}
-  if(CANSINK())box.append(select(names,io.out,v=>{io.out=v;saveIo();audio();applySink()},'Appareil de sortie'));
-  const max=audio().destination.maxChannelCount||2;
+  const can=CANSINK()||CANEL(),names=[['','Choisie par l’appareil'],...outs.map(d=>[d.deviceId,d.label+(isBluetooth(d.label)?' · Bluetooth':'')])];
+  if(can){box.append(select(names,io.out,v=>{io.out=v;saveIo();audio();if(CANSINK())applySink();else{setDev('main',v).catch(sinkFail(names.find(n=>n[0]===v)?.[1]));routeMain()}},'Sortie principale'));
+   if(!outs.length||!outs[0].label)box.append(el('button',{textContent:'Voir les appareils de sortie',onclick:async()=>{if(navigator.mediaDevices.selectAudioOutput){try{const d=await navigator.mediaDevices.selectAudioOutput();io.out=d.deviceId;saveIo();audio();applySink()}catch(e){}draw()}else allow()}}))}
+  const max=ac?ac.destination.maxChannelCount||2:2;
   if(max>=4)box.append(select([...Array(Math.floor(max/2))].map((_,i)=>[i,'Pistes '+(2*i+1)+' et '+(2*i+2)]),io.pair,v=>{io.pair=+v;saveIo();routeMain()},'Pistes de la carte son'));
-  box.append(head('Sorties ajoutées'));
-  for(const o of io.outs){const name=el('input',{type:'text',value:o.name,maxLength:30});name.setAttribute('aria-label','Nom de la sortie');name.onchange=()=>{o.name=name.value.trim()||o.name;saveIo();draw()};
-   box.append(el('div',{className:'io-out'},name,select(names,o.dev,v=>{o.dev=v;routingChanged()},'Appareil de la sortie'),select([['stereo','Stéréo'],['L','Gauche seule'],['R','Droite seule']],o.ch,v=>{o.ch=v;routingChanged()},'Côté'),
-     el('button',{textContent:'✕',title:'Retirer cette sortie',onclick:()=>{io.outs=io.outs.filter(x=>x!==o);for(const t of P.tracks)if(t.out===o.id)delete t.out;routingChanged();draw()}})))}
-  box.append(el('button',{textContent:'+ Ajouter une sortie',onclick:()=>{io.outs.push({id:uid(),name:'Sortie '+(io.outs.length+2),dev:'',ch:'stereo'});saveIo();draw()}}));
-  if(io.outs.length&&P.tracks.length){box.append(head('Chaque piste sort sur'));
-   for(const t of P.tracks)box.append(el('label',{className:'io-track'},el('span',{textContent:t.name}),select([['','Sortie principale'],...io.outs.map(o=>[o.id,o.name])],t.out||'',v=>{if(v)track(t.id).out=v;else delete track(t.id).out;routingChanged()},'Sortie de '+t.name)));
-   box.append(say('L’export en fichier mélange toujours tout en une seule stéréo.'))}
-  if(outs.length<2)box.append(say('Branche ou connecte l’appareil (AirPods, enceinte, carte son) puis actualise la liste.'));
+  if(!can)box.append(say('Cette version du navigateur ne laisse pas un site choisir la sortie. Mets l’appareil à jour (iOS ou Safari 26), ou choisis la sortie dans le Centre de contrôle.'));
+  else if(SAFARI)box.append(say('Un appareil manque ou le son ne change pas ? Choisis-le dans le Centre de contrôle (Son sur Mac, AirPlay sur iPhone).'));
+
+  if(can){box.append(head('Sorties auxiliaires'));
+   for(const o of io.outs){const name=el('input',{type:'text',value:o.name,maxLength:30});name.setAttribute('aria-label','Nom de la sortie');name.onchange=()=>{o.name=name.value.trim()||o.name;saveIo();draw()};
+    box.append(el('div',{className:'io-out'},name,el('button',{textContent:'✕',title:'Retirer cette sortie',onclick:()=>{io.outs=io.outs.filter(x=>x!==o);for(const t of P.tracks)if(t.out===o.id)delete t.out;routingChanged();draw()}}),
+      select(names,o.dev,v=>{o.dev=v;audio();setDev(o.id,v).catch(sinkFail(o.name));routingChanged()},'Appareil de la sortie'),select([['stereo','Stéréo'],['L','Gauche seule'],['R','Droite seule']],o.ch,v=>{o.ch=v;routingChanged()},'Côté')))}
+   box.append(el('button',{textContent:'+ Ajouter une sortie auxiliaire',onclick:()=>{io.outs.push({id:uid(),name:auxName(),dev:'',ch:'stereo'});saveIo();draw()}}))}
+
+  if(io.outs.length&&P.tracks.length&&can){box.append(head('Chaque piste sort sur'));
+   const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),list=el('div',{className:'io-list'}),none=say('Aucune piste à ce nom.');
+   const filter=()=>{let n=0;for(const r of list.children){r.hidden=!plain(r.dataset.name).includes(plain(query));if(!r.hidden)n++}none.hidden=!!n};
+   const search=el('input',{type:'search',value:query,placeholder:'Rechercher une piste',oninput:()=>{query=search.value;filter()}});search.setAttribute('aria-label','Rechercher une piste');
+   for(const t of P.tracks){const row=el('div',{className:'io-track'},el('span',{textContent:t.name}),select([['','Sortie principale'],...io.outs.map(o=>[o.id,o.name])],t.out||'',v=>{if(v)track(t.id).out=v;else delete track(t.id).out;routingChanged()},'Sortie de '+t.name));row.dataset.name=t.name;list.append(row)}
+   box.append(search,list,none,say('L’export en fichier mélange toujours tout en une seule stéréo.'));filter()}
   box.append(el('button',{textContent:'Actualiser la liste',onclick:draw}));if(box.parentElement)box.parentElement.scrollTop=keep}
  if(navigator.mediaDevices)navigator.mediaDevices.ondevicechange=()=>box.isConnected&&draw();
  await draw()}
