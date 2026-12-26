@@ -6245,6 +6245,7 @@ $('kbtn').onclick=()=>{const k=$('kbd');if(fxOpen()){closeFx();k.hidden=true}k.h
 const MAP=['KeyA','KeyW','KeyS','KeyE','KeyD','KeyF','KeyT','KeyG','KeyY','KeyH','KeyU','KeyJ','KeyK','KeyO','KeyL','KeyP','Semicolon'];
 addEventListener('keydown',e=>{const scaleMenu=/^sc-/.test(e.target.className);if(scaleMenu&&!e.ctrlKey&&!e.metaKey&&(MAP.includes(e.code)||e.code==='KeyZ'||e.code==='KeyX'||e.code==='Space')){e.preventDefault();e.target.blur()}
  if($('dlg').open||/INPUT|SELECT/.test(e.target.tagName)&&e.target.type!=='range'&&!scaleMenu)return;
+ if((e.key==='i'||e.key==='I'||e.key==='o'||e.key==='O')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&TV.node?.isConnected&&TV.node.getClientRects().length&&TV.buf){e.preventDefault();if(!e.repeat)tvMark(TV.markId,e.key.toLowerCase()==='i'?'in':'out');return}
  if(aed&&aedKey(e))return;
  if(!roll&&laneSel){const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();return laneDelete()}if(mod&&k==='c'){e.preventDefault();return laneCopy()}if(e.key==='Escape'){laneSel=null;return drawLanes()}}
  if(!roll&&laneClip&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='v'){e.preventDefault();return lanePaste(Math.max(0,stepped(pos,gridStep())),armed)}
@@ -7151,10 +7152,13 @@ function tvStop(){const s=TV.src;if(!s)return;const at=tvPos();TV.src=null;s.one
 function tvPlay(at){if(!TV.buf)return;if(tr)pause();audio();ac.resume().catch(()=>{});let from=at??pos*spq();if(from>TV.dur-.05)from=0;
  const s=ac.createBufferSource();s.buffer=TV.buf;s.connect(ac.destination);s.start(0,from);s.onended=()=>tvStop();TV.src=s;TV.from=from;TV.t0=ac.currentTime}
 function tvSeek(q){const was=!!TV.src;tvStop();seek(q);if(was)tvPlay()}
-const tvCuts=id=>(tvOwner(id).fxcuts||[]).filter(q=>q>0&&q<TV.end).sort((a,b)=>a-b);
-function tvSetCuts(id,list){if(id!=='draft'&&id!=='bench'){snapshot()}tvOwner(id).fxcuts=list;save()}
-function tvCut(id){if(!TV.buf)return;const q=stepped(tvPos()/spq(),gridStep()),l=tvCuts(id);
- if(q<=.02||q>=TV.end-.02||l.some(c=>Math.abs(c-q)<.05))return status('Place la barre à l’endroit à couper.');tvSetCuts(id,[...l,q])}
+/* un point d'entrée et un point de sortie (en noires) : sans eux, le segment est tout le rendu */
+function tvMarks(id){const o=tvOwner(id),end=TV.end;let a=o.fxin>0&&o.fxin<end?o.fxin:null,b=o.fxout>0&&o.fxout<end?o.fxout:null;if(a!==null&&b!==null&&b<=a)b=null;return{a,b,s:a??0,e:b??end}}
+function tvSetMarks(id,a,b){if(id!=='draft'&&id!=='bench')snapshot();const o=tvOwner(id);delete o.fxcuts;if(a===null)delete o.fxin;else o.fxin=a;if(b===null)delete o.fxout;else o.fxout=b;save()}
+/* poser ou reposer un point à la barre de lecture ; s'il passe de l'autre côté, l'autre point s'efface */
+function tvMark(id,which){if(!TV.buf)return;const q=Math.max(0,Math.min(TV.end,stepped(tvPos()/spq(),gridStep()))),m=tvMarks(id);
+ if(which==='in'){if(q>=TV.end-.05)return status('Place la barre avant la fin pour le point In.');tvSetMarks(id,q<=.02?null:q,m.b!==null&&m.b<=q+.05?null:m.b)}
+ else{if(q<=.05)return status('Place la barre après le début pour le point Out.');tvSetMarks(id,m.a!==null&&m.a>=q-.05?null:m.a,q>=TV.end-.02?null:q)}}
 /* un morceau du rendu devient un son dans la timeline, effet compris */
 async function placeSeg(id,s,e,under,q){tvStop();for(let i=0;i<200&&(TV.busy||tvSig(id)!==TV.sig);i++){await tvRender(id);await sleep(30)}
  const buf=TV.buf;if(!buf)return;const L=buf.getChannelData(0),R=buf.getChannelData(1),a=Math.round(s*spq()*buf.sampleRate);let b=Math.min(buf.length,Math.round(e*spq()*buf.sampleRate));
@@ -7194,12 +7198,12 @@ function chainMenu(e,id){e.preventDefault();e.stopPropagation();const on=tvOwner
 
 function fxView(id){
  const canvas=el('canvas',{className:'tvc',title:'Glisse de haut en bas : force de l’effet · de gauche à droite : vitesse ou durée · double clic : son normal'}),segs=el('div',{className:'tvsegs'}),inner=el('div',{className:'tvin'},canvas,segs),sc=el('div',{className:'tvscroll'},inner),leg=el('div',{className:'tvleg'});
- const playB=el('button',{className:'ic',title:'Écouter ce rendu'}),cutB=el('button',{textContent:'✂ Couper',title:'Couper le rendu à la barre de lecture (la piste d’origine n’est pas modifiée)',onclick:()=>{cutB.blur();tvCut(id)}}),time=el('span',{className:'tvt'}),info=el('span',{className:'dim tvi'});
+ const playB=el('button',{className:'ic',title:'Écouter ce rendu'}),inB=el('button',{textContent:'[ In',title:'Point d’entrée à la barre de lecture (touche I)',onclick:()=>{inB.blur();tvMark(id,'in')}}),outB=el('button',{textContent:'Out ]',title:'Point de sortie à la barre de lecture (touche O)',onclick:()=>{outB.blur();tvMark(id,'out')}}),time=el('span',{className:'tvt'}),info=el('span',{className:'dim tvi'});
  const zoom=f=>{const mid=(TV.scroll+sc.clientWidth/2)/TV.pps;TV.pps=Math.max(20,Math.min(600,TV.pps*f));layout();sc.scrollLeft=Math.max(0,mid*TV.pps-sc.clientWidth/2)};
  playB.onclick=()=>{playB.blur();TV.src?tvStop():tvPlay()};
  const imp=benching(id)?el('button',{textContent:'Importer un son',title:'Un fichier audio ou MP4, essayé ici sans créer de piste',onclick:()=>pickFile('audio/*,video/mp4,.wav,.mp3,.m4a,.mp4,.flac,.ogg,.aif,.aiff',loadBench)}):null;
- const root=el('div',{className:'tv'+(imp?' benchzone':'')},el('div',{className:'tvbar'},imp||'',playB,cutB,time,info,el('span',{className:'sp'}),el('button',{className:'ic',textContent:'−',title:'Dézoomer',onclick:()=>zoom(1/1.5)}),el('button',{className:'ic',textContent:'+',title:'Zoomer',onclick:()=>zoom(1.5)})),leg,sc);
- TV.node=root;if(imp)root.dataset.bench='1';
+ const root=el('div',{className:'tv'+(imp?' benchzone':'')},el('div',{className:'tvbar'},imp||'',playB,inB,outB,time,info,el('span',{className:'sp'}),el('button',{className:'ic',textContent:'−',title:'Dézoomer',onclick:()=>zoom(1/1.5)}),el('button',{className:'ic',textContent:'+',title:'Zoomer',onclick:()=>zoom(1.5)})),leg,sc);
+ TV.node=root;TV.markId=id;if(imp)root.dataset.bench='1';
  const shapes=()=>viewItems(id).map(x=>shapeOf(id,x)),active=l=>l.find(q=>q.id===TV.act)||l[0];
  let legKey='';
  const drawLeg=(l,cur)=>{const all=fxSel==='all',key=all?l.map(q=>q.id+q.name).join()+cur?.id:'';if(key===legKey)return;legKey=key;leg.textContent='';leg.hidden=!all;if(!all)return;
@@ -7207,14 +7211,14 @@ function fxView(id){
  let seen='',segKey='',last=null,quiet=0;
  const width=()=>Math.max(sc.clientWidth,Math.ceil(TV.dur*TV.pps));
  function layout(){inner.style.width=width()+'px';seen='';segKey=''}
- function drawSegs(){const cuts=tvCuts(id),key=[cuts,TV.end,TV.pps,P.bpm].join('|');if(key===segKey)return;segKey=key;segs.textContent='';if(!TV.buf)return;const b=[0,...cuts,TV.end];
-  b.slice(0,-1).forEach((s,i)=>{const e=b[i+1],d=el('div',{className:'tvseg',draggable:true,textContent:'⠿ Segment '+(i+1),title:'Glisse-le sur la timeline (effet compris) · clic : options'});
-   d.style.left=s*spq()*TV.pps+'px';d.style.width=Math.max(8,(e-s)*spq()*TV.pps-2)+'px';
-   d.ondragstart=ev=>{tvStop();dragSeg={id,s,e,grab:Math.min(ev.offsetX,40)};ev.dataTransfer.setData('text/x-seg','1');ev.dataTransfer.effectAllowed='copy'};
-   const menu=ev=>{ev.preventDefault();ev.stopPropagation();showMenu(ev.clientX,ev.clientY,[['paste','Poser à la barre de lecture',()=>placeSeg(id,s,e,null,Math.max(0,stepped(nowQ(),gridStep())))],i&&['undo','Recoller avec le précédent',()=>tvSetCuts(id,cuts.filter(c=>c!==s))]])};
-   d.onclick=menu;d.oncontextmenu=menu;segs.append(d)})}
+ function drawSegs(){const m=tvMarks(id),key=[m.a,m.b,TV.end,TV.pps,P.bpm].join('|');if(key===segKey)return;segKey=key;segs.textContent='';if(!TV.buf)return;
+  const{s,e}=m,d=el('div',{className:'tvseg',draggable:true,textContent:'⠿ Segment',title:'Glisse-le sur la timeline (effet compris) · clic : options'});
+  d.style.left=s*spq()*TV.pps+'px';d.style.width=Math.max(8,(e-s)*spq()*TV.pps-2)+'px';
+  d.ondragstart=ev=>{tvStop();dragSeg={id,s,e,grab:Math.min(ev.offsetX,40)};ev.dataTransfer.setData('text/x-seg','1');ev.dataTransfer.effectAllowed='copy'};
+  const menu=ev=>{ev.preventDefault();ev.stopPropagation();showMenu(ev.clientX,ev.clientY,[['paste','Poser à la barre de lecture',()=>placeSeg(id,s,e,null,Math.max(0,stepped(nowQ(),gridStep())))],(m.a!==null||m.b!==null)&&['undo','Retirer les points In et Out',()=>tvSetMarks(id,null,null)]])};
+  d.onclick=menu;d.oncontextmenu=menu;segs.append(d)}
  function draw(){const w=sc.clientWidth,h=112;if(!w)return;if(TV.src){const X=tvPos()*TV.pps;if(X<sc.scrollLeft||X>sc.scrollLeft+w-30)sc.scrollLeft=Math.max(0,X-30)}
-  TV.scroll=sc.scrollLeft;const list=shapes(),cur=active(list),now=tvPos(),cuts=tvCuts(id);drawLeg(list,cur);const key=[w,TV.scroll,TV.pps,list.map(q=>q.key),cur?.id,now.toFixed(3),TV.sig?.length,TV.busy,cuts,!!TV.src].join('|');if(key===seen)return;seen=key;
+  TV.scroll=sc.scrollLeft;const list=shapes(),cur=active(list),now=tvPos(),mk=tvMarks(id);drawLeg(list,cur);const key=[w,TV.scroll,TV.pps,list.map(q=>q.key),cur?.id,now.toFixed(3),TV.sig?.length,TV.busy,mk.a,mk.b,TV.end,!!TV.src].join('|');if(key===seen)return;seen=key;
   const r=devicePixelRatio||1;canvas.width=w*r;canvas.height=h*r;canvas.style.width=w+'px';const g=canvas.getContext('2d');g.scale(r,r);
   const top=16,mid=top+(h-top)/2,half=(h-top)/2-4,X=s=>s*TV.pps-TV.scroll,at=px=>(px+TV.scroll)/TV.pps;
   g.fillStyle='rgba(255,255,255,.06)';g.fillRect(0,0,w,top);
@@ -7227,10 +7231,11 @@ function fxView(id){
   for(const q of [...list.filter(q=>q!==cur),...(cur?[cur]:[])]){g.beginPath();for(let px=0;px<=w;px++){const y=mid-q.at(at(px))*half;px?g.lineTo(px,y):g.moveTo(px,y)}
    g.strokeStyle=fxSel==='all'?q.color:'#fff';g.globalAlpha=q===cur?1:.65;g.lineWidth=q===cur?2.4:1.4;g.stroke()}g.globalAlpha=1;
   g.fillStyle='#fff';g.font='700 10px Sora,system-ui,sans-serif';g.fillText('G',4,top+11);g.fillText('D',4,h-4);
-  g.fillStyle='#ff5a5f';for(const c of cuts)g.fillRect(Math.round(X(c*spq())),0,2,h);
+  if(TV.buf){g.fillStyle='rgba(0,0,0,.6)';if(mk.a!==null)g.fillRect(0,top,X(mk.a*spq()),h-top);if(mk.b!==null){const x=X(mk.b*spq());g.fillRect(x,top,Math.max(0,X(TV.end*spq())-x),h-top)}
+   for(const[q,text,color,side]of[[mk.a,'IN','#3dffa2',1],[mk.b,'OUT','#ff5a5f',-1]]){if(q===null)continue;const x=Math.round(X(q*spq())),tw=g.measureText(text).width+8,fx=side>0?x:x-tw;g.fillStyle=color;g.fillRect(x-1,0,2,h);g.fillRect(fx,0,tw,14);g.fillStyle='#000';g.fillText(text,fx+4,11)}}
   g.fillStyle='#fff';const hx=X(now);g.fillRect(hx,0,1.5,h);g.beginPath();g.moveTo(hx-6,0);g.lineTo(hx+6,0);g.lineTo(hx,9);g.fill();
   if(!TV.buf){g.fillStyle='#bbb';g.textAlign='center';g.fillText(TV.busy||TV.sig===null?'Calcul du rendu…':benching(id)&&!bench.clips.length?'Glisse ici un audio ou un MP4, ou « Importer un son »':id==='draft'?'Choisis une piste pour voir son rendu':'Aucun son à afficher',w/2,mid-half/2);g.textAlign='left'}
-  time.textContent=Math.floor(now/60)+':'+(now%60).toFixed(1).padStart(4,'0');playB.textContent=TV.src?'■':'▶';cutB.disabled=!TV.buf;
+  time.textContent=Math.floor(now/60)+':'+(now%60).toFixed(1).padStart(4,'0');playB.textContent=TV.src?'■':'▶';inB.disabled=outB.disabled=!TV.buf;
   info.textContent=TV.busy?'Calcul du rendu…':cur?cur.text:''}
  const qAt=cx=>Math.max(0,Math.min(TV.dur,(cx-canvas.getBoundingClientRect().left+TV.scroll)/TV.pps))/spq();
  canvas.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);const r=canvas.getBoundingClientRect(),q=active(shapes());
@@ -7243,7 +7248,7 @@ function fxView(id){
  canvas.onpointerup=e=>{const g=last;last=null;if(!g||g.scrub)return;if(g.axis)drawFx();else tvSeek(qAt(e.clientX))};
  canvas.onpointercancel=()=>last=null;
  canvas.ondblclick=e=>{if(e.clientY-canvas.getBoundingClientRect().top<=16)return;const q=active(shapes());if(q){shapeSet(id,q,q.m.v||'amt',0,true);drawFx()}};
- canvas.oncontextmenu=e=>{e.preventDefault();const cuts=tvCuts(id),q=qAt(e.clientX),c=cuts.find(c=>Math.abs(c-q)*spq()*TV.pps<8);if(c!==undefined)showMenu(e.clientX,e.clientY,[['trash','Retirer cette coupe',()=>tvSetCuts(id,cuts.filter(y=>y!==c)),'danger']])};
+ canvas.oncontextmenu=e=>{e.preventDefault();const m=tvMarks(id),q=qAt(e.clientX),near=c=>c!==null&&Math.abs(c-q)*spq()*TV.pps<10,hit=near(m.a)?'a':near(m.b)?'b':null;if(hit)showMenu(e.clientX,e.clientY,[['trash',hit==='a'?'Retirer le point In':'Retirer le point Out',()=>tvSetMarks(id,hit==='a'?null:m.a,hit==='b'?null:m.b),'danger']])};
  /* suit la lecture, les réglages et la piste tant que la vue est à l'écran */
  let tick_=0,want=null,started=false;
  const frame=()=>{if(!root.isConnected){if(started&&(TV.node===root||!TV.node?.isConnected))tvStop();if(started)return;return requestAnimationFrame(frame)}
@@ -7548,7 +7553,7 @@ const bench={id:'bench',type:'audio',name:'Essai',folder:'root',vol:1,pan:0,mute
 const benching=id=>id==='bench'||id==='draft'&&!track(armed);
 const BENCH_TYPES=/\.(wav|mp3|m4a|mp4|aac|aif+|flac|ogg|webm)$/i;
 async function loadBench(f){if(!BENCH_TYPES.test(f.name))return note('Fichier non pris en charge','Choisis un fichier audio ou MP4.');audio();tvStop();
- try{const clip=await addAsset(f,0);bench.clips=[clip];bench.name=f.name.replace(/\.[^.]+$/,'').slice(0,40);delete bench.fxcuts;TV.sig=null;TV.scroll=0;drawFx()}catch(e){note('Son illisible',f.name+' n’a pas pu être lu.')}}
+ try{const clip=await addAsset(f,0);bench.clips=[clip];bench.name=f.name.replace(/\.[^.]+$/,'').slice(0,40);delete bench.fxcuts;delete bench.fxin;delete bench.fxout;TV.sig=null;TV.scroll=0;drawFx()}catch(e){note('Son illisible',f.name+' n’a pas pu être lu.')}}
 /* ---------- ouvrir un son ou un MIDI comme projet ---------- */
 const openTypes=()=>/iPad|iPhone/.test(navigator.userAgent)||/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1?'':'.apo,.wav,.mp3,.m4a,.mp4,.mid,.midi';
 function freshProject(name,extra){swapProject({...blank(),folders:[],tpl:'instrument',name:name.slice(0,60)||'Mon projet',...extra})}
