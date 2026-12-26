@@ -6100,7 +6100,7 @@ function pause(){if(!tr)return;const t=tr;if(t.rec)finishRecord(t);pos=t.from+Ma
  $('play').innerHTML=icon('play');$('app').classList.remove('playing');$('rec').setAttribute('aria-pressed',false);changed();if(roll)drawRoll();if(aed)aedBar()}
 function seek(q){if(tr?.rec)return status('Enregistrement en cours : arrête-le avant de déplacer la barre.');const was=tr&&!tr.rec;if(tr)pause();pos=Math.max(0,q);if(q===0)$('body').scrollLeft=0;placeHead();drawRuler();if(P.tracks.some(dyn)){mix();renderRows();if(fxOpen()&&fxMode==='track')drawFx()}if(mst){drawMst();mstButtons()}drawTl();if(was)play()}
 function click(t,strong){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=strong?1600:1050;g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.06);return o}
-const toggle=()=>tr?pause():play();
+const toggle=()=>{if(tr)return pause();checkOutput();return play()};
 $('play').onclick=e=>{e.currentTarget.blur();toggle()};
 $('back').onclick=e=>{e.currentTarget.blur();seek(0)};
 $('iso').onclick=()=>{iso=!iso;$('iso').setAttribute('aria-pressed',iso);$('iso').blur();mix()};
@@ -7946,6 +7946,7 @@ async function ioDialog(){const box=el('div',{className:'col io'});modal('Entré
   const can=CANSINK()||CANEL(),names=[['','Choisie par l’appareil'],...outs.map(d=>[d.deviceId,d.label+(isBluetooth(d.label)?' · Bluetooth':'')])];
   if(can){box.append(select(names,io.out,v=>{io.out=v;saveIo();audio();if(CANSINK())applySink();else{setDev('main',v).catch(sinkFail(names.find(n=>n[0]===v)?.[1]));routeMain()}},'Sortie principale'));
    if(!outs.length||!outs[0].label)box.append(el('button',{textContent:'Voir les appareils de sortie',onclick:async()=>{if(navigator.mediaDevices.selectAudioOutput){try{const d=await navigator.mediaDevices.selectAudioOutput();io.out=d.deviceId;saveIo();audio();applySink()}catch(e){}draw()}else allow()}}))}
+  box.append(el('button',{textContent:'Relancer le son',onclick:()=>{if(restartSound()){audio();status('Son relancé.')}}}));
   const max=ac?ac.destination.maxChannelCount||2:2;
   if(max>=4)box.append(select([...Array(Math.floor(max/2))].map((_,i)=>[i,'Pistes '+(2*i+1)+' et '+(2*i+2)]),io.pair,v=>{io.pair=+v;saveIo();routeMain()},'Pistes de la carte son'));
   if(!can)box.append(say('Cette version du navigateur ne laisse pas un site choisir la sortie. Mets l’appareil à jour (iOS ou Safari 26), ou choisis la sortie dans le Centre de contrôle.'));
@@ -8027,6 +8028,21 @@ function micPage(host){let conn=null,ctx=null,sending=false,started=false;
   catch(e){started=false;go.disabled=false;line.textContent=e.name==='NotAllowedError'?'Micro refusé. Autorise-le dans les réglages du navigateur (bouton « aA » de Safari > Réglages du site web > Micro), puis réessaie.':'Impossible : '+e.message}}}
 if(MIC_PAGE)micPage(MIC_PAGE);
 addEventListener('hashchange',()=>{if(/^#micro=/.test(location.hash))location.reload()});
+
+/* ---------- la sortie du système change (AirPods, casque, enceinte) : le moteur son repart à neuf ---------- */
+function restartSound(){if(tr?.rec)return false;if(tr)pause();
+ for(const k of[...buses.keys()])dropBus(k);for(const e of sinks.values()){e.pause();e.srcObject=null}sinks.clear();mainOut=null;dropAudio();return true}
+/* Safari garde l'ancienne fréquence après un changement d'appareil, et reste alors muet : on le vérifie au départ */
+function checkOutput(){const AC=window.AudioContext||window.webkitAudioContext;if(!SAFARI||!ac||!AC)return;try{const probe=new AC(),rate=probe.sampleRate;probe.close();if(rate!==ac.sampleRate)restartSound()}catch(e){}}
+let deviceSig=null,deviceT=0;
+async function devicesChanged(){let l=[];try{l=await navigator.mediaDevices.enumerateDevices()}catch(e){return}
+ const sig=l.filter(d=>d.kind.startsWith('audio')&&d.deviceId).map(d=>d.kind+d.deviceId).sort().join('|'),before=deviceSig;deviceSig=sig;
+ /* un appareil choisi ici mais débranché ne doit pas retenir le son */
+ const outs=l.filter(d=>d.kind==='audiooutput'&&d.deviceId);if(io.out&&outs.length&&!outs.some(d=>d.deviceId===io.out)){io.out='';saveIo()}
+ /* sans accès au micro, le navigateur ne détaille pas les appareils : on repart au moindre signal */
+ if(before===sig&&sig)return;if(ac&&restartSound())status('La sortie son a changé. Appuie sur lecture.')}
+if(navigator.mediaDevices){navigator.mediaDevices.enumerateDevices?.().then(l=>{deviceSig=l.filter(d=>d.kind.startsWith('audio')&&d.deviceId).map(d=>d.kind+d.deviceId).sort().join('|')}).catch(()=>{});
+ navigator.mediaDevices.addEventListener?.('devicechange',()=>{clearTimeout(deviceT);deviceT=setTimeout(devicesChanged,400)})}
 
 /* ---------- démarrage ---------- */
 render();
