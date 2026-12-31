@@ -181,7 +181,7 @@ input.pill::-webkit-slider-thumb{box-shadow:0 1px 3px rgba(0,0,0,.6)}
 .lane:hover{background:rgba(255,255,255,.02)}
 #trash{background:transparent}
 .ghost{background:#2b2940}
-#veil{background:rgba(0,0,0,.85)}
+#veil{background:rgba(0,0,0,.85)}#dropmark{position:fixed;z-index:39;width:2px;background:#b9adff;pointer-events:none}#dropmark span{position:absolute;left:4px;top:4px;white-space:nowrap;background:#b9adff;color:#000;border-radius:6px;padding:2px 7px;font:700 11px var(--disp)}
 #stage{flex:1;position:relative;display:flex;flex-direction:column;min-height:0}
 #roll,#aed{position:absolute;inset:0 0 0 311px;background:#000;z-index:6;padding:0}
 #rbar{padding:6px 10px;background:var(--tint);gap:7px}
@@ -5999,7 +5999,7 @@ function drawLanes(){for(const[id,c]of laneCanvas){const t=track(id);if(t)drawLa
 function renderRows(){rowSigShown=rowSig();const box=$('rows'),sx=$('body').scrollLeft,sy=$('body').scrollTop;box.textContent='';meters.clear();laneCanvas.clear();const w=laneW(),list=P.tracks.filter(visible);
  for(const t of list){const row=el('div',{className:'row'+(t.id===armed?' arm':'')});row.dataset.id=t.id;row.style.setProperty('--c',colorOf(t));if(!audible(t))row.classList.add('off');const c=el('canvas'),lane=el('div',{className:'lane'},c);lane.style.width=w+'px';laneCanvas.set(t.id,c);
   segEvents(lane,t);
-  lane.ondragover=e=>e.preventDefault();lane.ondrop=e=>{e.preventDefault();e.stopPropagation();if(e.dataTransfer.files.length)dropped(e,{track:t,folder:t.folder,at:Math.max(0,stepped((e.clientX-lane.getBoundingClientRect().left)/ppq,gridStep()))})};
+  lane.ondragover=e=>e.preventDefault();
   row.style.height=rowH(t)+'px';row.append(isPhone()?stripFor(t):paramsFor(t),lane);box.append(row);drawLane(c,t)}
  const plusRow=el('div',{className:'row'}),pp=el('div',{className:isPhone()?'strip':'params'}),plus=el('button',{id:'plus',title:'Ajouter une piste',onclick:addDialog});plus.innerHTML=icon('plus');plus.setAttribute('aria-label','Ajouter une piste');const hint=el('div',{className:'lane'});(isPhone()?hint:pp).append(plus);hint.style.width=w+'px';
  if(!P.tracks.length&&!isPhone())hint.append(el('p',{className:'dim',textContent:'Appuie sur + pour ajouter ta première piste.',style:'margin:28px 20px'}));plusRow.append(pp,hint);box.append(plusRow);
@@ -6654,15 +6654,6 @@ $('fsound').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
 const assets=new Map();
 function assetBuffer(id){if(!assets.has(id))assets.set(id,get('assets',id).then(a=>a.blob.arrayBuffer()).then(b=>audio().decodeAudioData(b)));return assets.get(id)}
 async function addAsset(blob,start){const id=uid(),buf=await audio().decodeAudioData(await blob.arrayBuffer());await put('assets',{id,blob});assets.set(id,Promise.resolve(buf));return{id:uid(),asset:id,start,dur:buf.duration}}
-/* fichiers lâchés depuis l'ordinateur : banques SFZ, ou sons qui deviennent des pistes audio */
-async function dropped(e,where){audio();const out=[];
- const walk=async(en,path)=>{if(en.isFile){const f=await new Promise((a,b)=>en.file(a,b));out.push([f,path+f.name])}else{const rd=en.createReader();for(;;){const part=await new Promise((a,b)=>rd.readEntries(a,b));if(!part.length)break;for(const c of part)await walk(c,path+en.name+'/')}}};
- const entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),plain=[...e.dataTransfer.files];
- if(entries.length)for(const en of entries)await walk(en,'');else for(const f of plain)out.push([f,f.name]);
- if(out.some(([f])=>/\.(zip|sfz)$/i.test(f.name))){pendingFolder=where.folder;addTrackAfterImport=true;return importFiles(out)}
- for(const[f]of out){if(!/\.(wav|mp3|flac|ogg|m4a|aac|webm)$/i.test(f.name))continue;try{const clip=await addAsset(f,where.at||0);snapshot();if(where.track?.type==='audio')carve(where.track,clip.start,clip.start+clip.dur/spq());
-    let t=where.track?.type==='audio'?where.track:null;const name=f.name.replace(/\.[^.]+$/,'');
-    if(!t){t=newTrack({type:'audio',name,folder:where.folder&&where.folder!=='root'?where.folder:fileFor({type:'audio',name})})}t.clips.push(clip);reveal(t);openAudio(t.id,clip.id)}catch(x){status(f.name+' : son illisible.')}}}
 addEventListener('dragover',e=>{e.preventDefault();if([...e.dataTransfer.types].includes('Files'))$('veil').hidden=false});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('veil').hidden=true});
 addEventListener('drop',()=>$('veil').hidden=true,true);
@@ -7302,6 +7293,50 @@ function importPlugin(){pickFile('.json,.zip,.wav,.aif,.aiff,.flac,.mp3,.ogg,.vs
 
 /* ---------- glisser-déposer ---------- */
 const isFx=e=>[...e.dataTransfer.types].includes('text/x-fx'),hasFiles=e=>[...e.dataTransfer.types].includes('Files');
+/* fichiers lâchés depuis l'ordinateur : banques SFZ, sons et MIDI.
+   where = {track, at (en noires), folder, player : lâché dans le lecteur} */
+const MIDI_FILE=/\.(midi?|kar)$/i,SOUND_FILE=/\.(wav|wave|mp3|mp4|m4a|m4b|m4v|mov|aac|flac|ogg|oga|opus|webm|aif|aiff|aifc|caf|3gp|amr|wma)$/i;
+async function dropped(e,where){audio();const out=[];
+ const walk=async(en,path)=>{if(en.isFile){const f=await new Promise((a,b)=>en.file(a,b));out.push([f,path+f.name])}else{const rd=en.createReader();for(;;){const part=await new Promise((a,b)=>rd.readEntries(a,b));if(!part.length)break;for(const c of part)await walk(c,path+en.name+'/')}}};
+ const entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),plain=[...e.dataTransfer.files];
+ if(entries.length)for(const en of entries)await walk(en,'');else for(const f of plain)out.push([f,f.name]);
+ if(out.some(([f])=>/\.(zip|sfz)$/i.test(f.name))){pendingFolder=where.folder;addTrackAfterImport=true;return importFiles(out)}
+ /* on lit tout d'abord, pour qu'un seul « Annuler » retire tout le dépôt */
+ const read=[],bad=[];
+ for(const[f]of out){const name=f.name.replace(/\.[^.]+$/,'');
+  if(MIDI_FILE.test(f.name)){try{read.push({name,midi:parseMidi(await f.arrayBuffer())})}catch(x){bad.push(f.name+' : '+x.message)}}
+  else if(SOUND_FILE.test(f.name)||/^(audio|video)\//.test(f.type)){try{read.push({name,clip:await addAsset(f,0)})}catch(x){bad.push(f.name+' : ce navigateur ne sait pas lire ce son')}}
+  else if(!/^\./.test(f.name))bad.push(f.name+' : format non pris en charge')}
+ if(!read.length){if(bad.length)note('Fichier non ajouté',bad.join(' · '));return}
+ snapshot();const start=where.at||0,bq=barQ(),folderFor=info=>where.folder&&where.folder!=='root'?where.folder:fileFor(info);
+ let last=null,open=null,cursor=start,midis=false;
+ for(const x of read){
+  if(x.clip){const c=x.clip,len=c.dur/spq();let t=where.track?.type==='audio'?where.track:null;
+   /* sur une piste existante, plusieurs sons se suivent ; sinon chacun a sa piste */
+   c.start=t?cursor:start;if(t){carve(t,c.start,c.start+len);cursor+=len}else t=newTrack({type:'audio',name:x.name,folder:folderFor({type:'audio',name:x.name})});
+   t.clips.push(c);last=t;open=[t.id,c.id]}
+  else{midis=true;const t=where.track&&where.track.type!=='audio'?where.track:null,
+    put_=(t,parts,at)=>{const notes=parts.flatMap(p=>p.notes),len=Math.max(1,Math.ceil(notes.reduce((m,n)=>Math.max(m,n.s+n.d),0)/bq-1e-6))*bq;
+     fitSegs(t);carve(t,at,at+len);t.segs.push({id:uid(),s:at,d:len});t.notes.push(...notes.map(n=>({s:n.s+at,d:n.d,k:n.k,v:n.v})));t.cc.push(...parts.flatMap(p=>p.cc.map(c=>({...c,t:c.t+at}))));t.cc.sort((a,b)=>a.t-b.t);return len};
+   if(t){cursor+=put_(t,x.midi.parts,cursor);last=t}
+   else for(const p of x.midi.parts){const bank=midiBank(p.prog),base=(p.name||x.name||bank).slice(0,50);let name=base,j=2;while(P.tracks.some(o=>o.name===name))name=base+' '+j++;
+    last=newTrack({name,bank,folder:folderFor({type:'midi',bank,name:bank})});put_(last,[p],start)}}}
+ reveal(last);if(midis)projectBanks();if(tr&&!tr.rec)seek(nowQ());
+ if(!where.player&&open&&last.id===open[0])openAudio(...open);
+ if(bad.length)note('Certains fichiers ne sont pas ajoutés',bad.join(' · '))}
+
+/* ---------- où le fichier va tomber dans le lecteur ---------- */
+const dropMark=el('div',{id:'dropmark',hidden:true},el('span'));document.body.append(dropMark);
+function dropSpot(e){const body=e.target.closest?.('#body');if(!body)return null;const row=e.target.closest('.row'),t=row&&track(row.dataset.id),lane=(row||body).querySelector('.lane')||$('rows').querySelector('.lane');if(!lane)return null;
+ const r=lane.getBoundingClientRect(),b=body.getBoundingClientRect(),onLane=e.clientX>=r.left,at=onLane?Math.max(0,stepped((e.clientX-r.left)/ppq,gridStep())):Math.max(0,stepped(pos,gridStep()));
+ const line=(row||[...$('rows').querySelectorAll('.row:not([data-id])')].find(n=>n.getBoundingClientRect().bottom>e.clientY)||lane).getBoundingClientRect();
+ return{t,at,x:Math.max(b.left,r.left+at*ppq),y:line.top,h:line.height}}
+const hideMark=()=>{dropMark.hidden=true};
+addEventListener('dragover',e=>{if(!hasFiles(e))return;const s=dropSpot(e);if(!s)return hideMark();$('veil').hidden=true;e.dataTransfer.dropEffect='copy';
+ dropMark.hidden=false;Object.assign(dropMark.style,{left:s.x+'px',top:s.y+'px',height:s.h+'px'});const bar=Math.floor(s.at/barQ()+1e-6),beat=Math.floor((s.at-bar*barQ())/(4/P.den)+1e-6);
+ dropMark.firstChild.textContent=(s.t?s.t.name:'Nouvelle piste')+' · '+(bar+1)+'.'+(beat+1)});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)hideMark()});
+addEventListener('drop',hideMark,true);addEventListener('dragend',hideMark);
 function dropId(n){const c=n.closest?.('#tree .node, #rows .row[data-id], #mixer .ch');return c?.dataset.id||null}
 const unmark=()=>document.querySelectorAll('.fxover').forEach(n=>n.classList.remove('fxover'));
 for(const ev of['dragenter','dragover'])addEventListener(ev,e=>{if(isFx(e)){e.stopPropagation();unmark();const c=e.target.closest?.('#tree .node, #rows .row[data-id], #mixer .ch');if(c){e.preventDefault();c.classList.add('fxover')}else if(e.target.dropFx)e.preventDefault()}
@@ -7309,6 +7344,10 @@ for(const ev of['dragenter','dragover'])addEventListener(ev,e=>{if(isFx(e)){e.st
 addEventListener('dragend',unmark,true);
 addEventListener('drop',e=>{if(isFx(e)){e.preventDefault();e.stopPropagation();unmark();if(e.target.dropFx){const en=library().find(x=>x.key===e.dataTransfer.getData('text/x-fx'));if(en)e.target.dropFx(en,e);return}const id=dropId(e.target),entry=library().find(x=>x.key===e.dataTransfer.getData('text/x-fx'));if(id&&entry){assign(entry,id);if(mixSel)drawMixer()}return}
  const files=[...e.dataTransfer.files];if(files.length&&e.target.closest?.('.tv[data-bench]')){e.preventDefault();e.stopPropagation();$('veil').hidden=true;return loadBench(files[0])}if(files.length&&(e.target.closest?.('#fx')||files.every(f=>/\.effet(\s*\(\d+\))?\.(json|zip)$/i.test(f.name)))){e.preventDefault();e.stopPropagation();$('veil').hidden=true;importEffects(files)}},true);
+
+/* dans le lecteur, on pose à l'endroit de la souris */
+addEventListener('drop',e=>{if(e.defaultPrevented||!hasFiles(e))return;const s=dropSpot(e);if(!s)return;e.preventDefault();e.stopPropagation();$('veil').hidden=true;
+ dropped(e,{track:s.t||null,folder:s.t?s.t.folder:target(),at:s.at,player:true})},true);
 
 /* ---------- le format de projet .apo ----------
    Une archive zip avec apo.json (numéro de version, projet, affichage, plug-ins, instruments importés),
@@ -8430,3 +8469,4 @@ let done;storedReady=new Promise(r=>done=r);
 (async()=>{if(MIC_PAGE)return;try{const saved=await get('meta','project');if(saved){const old=JSON.parse(saved.json);P=organize(Object.assign(blank(),old,{v:old.v||1,folders:old.folders||[]}))}armed=P.tracks[0]?.id||null;render();for(const b of await tx('banks','readonly',s=>s.getAll()))addBank(b)}catch(e){}done();render();projectBanks()})();
 })();
 </script>
+
